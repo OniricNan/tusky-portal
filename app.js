@@ -1366,7 +1366,10 @@ function aDatos(t, p) {
     <label class="f" style="max-width:320px">Horas de sesión por semana con este tutor<input name="horas_sesion" type="number" step="0.5" min="0.5" max="40" value="${esc(t.horas_sesion ?? 2)}"></label>
     <p class="tiny muted">Etapa: ${t.estado === 'seguimiento' ? 'en seguimiento' : 'en programa'}${t.bloqueado ? ' · cuenta en pausa' : ''}. Se cambia en <a href="#/admin/seguimiento">Seguimiento</a>.</p>
     <button style="align-self:flex-start">Guardar</button></form>
-  ${p ? `<form data-f="aperro" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos de ${esc(p.nombre)}</h2>${camposPerro(p)}<button style="align-self:flex-start">Guardar</button></form>` : ''}
+  ${p ? `<form data-f="aperro" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos de ${esc(p.nombre)}</h2>
+    <div class="row" style="gap:14px"><span class="av" style="width:72px;height:72px;font-size:24px">${fotoTag(p.foto, p.nombre) || esc((p.nombre || '?')[0])}</span>
+      <label class="btn line sm">${p.foto ? 'Cambiar foto de perfil' : 'Subir foto de perfil'}<input type="file" accept="image/*" data-file="fotoPerroAdmin" hidden></label></div>
+    ${camposPerro(p)}<button style="align-self:flex-start">Guardar</button></form>` : ''}
   <form data-f="aperronuevo" class="card row wrapr" style="align-items:flex-end"><label class="f grow">Agregar otro perro o gato<input name="nombre" placeholder="Nombre" required></label><button>Agregar</button></form>
   ${(t.contactos || []).length ? `<div class="card"><h2 style="margin-bottom:8px">Contactos del tutor</h2>${t.contactos.map(c => `<p>${esc(c.tipo)} · <b>${esc(c.nombre)}</b> ${esc(c.lugar || '')} ${c.telefono ? '· ' + esc(c.telefono) : ''}</p>`).join('')}</div>` : ''}
   <div class="card"><h2 style="margin-bottom:8px">Zona de cuidado</h2><p class="small muted" style="margin-bottom:10px">Borra al tutor, sus perros y todo su historial. No se puede deshacer.</p>
@@ -1708,8 +1711,14 @@ const FILES = {
     const path = await subirFoto(S.tutor.id, file, 900);
     const { data, error } = await sb.from('perros').update({ foto: path }).eq('id', p.id).select().single();
     if (error) throw error;
-    if (p.foto) sb.storage.from('fotos').remove([p.foto]);
+    if (p.foto && p.foto !== S.d?.informe?.foto) sb.storage.from('fotos').remove([p.foto]);
     S.perros[S.pi] = data; toast('Foto actualizada'); route();
+  },
+  async fotoPerroAdmin(file) {
+    const path = await subirFoto(S.A.tutor, file, 900);
+    const { error } = await sb.from('perros').update({ foto: path }).eq('id', S.A.perroId);
+    if (error) throw error;
+    await cargarTutores(); toast('Foto de perfil actualizada'); route();
   },
   async fotoNancy(file) {
     sincronizarPagina();
@@ -1723,7 +1732,13 @@ const FILES = {
   },
   async fotoInforme(file) {
     sincronizarInforme();
-    S.A.draft.informe.foto = await subirFoto(S.A.tutor, file, 1200);
+    const path = await subirFoto(S.A.tutor, file, 1200);
+    S.A.draft.informe.foto = path;
+    const pa = S.A.tutores.find(t => t.id === S.A.tutor)?.perros.find(x => x.id === S.A.perroId);
+    if (pa && !pa.foto) {
+      const { error } = await sb.from('perros').update({ foto: path }).eq('id', pa.id);
+      if (!error) pa.foto = path;
+    }
     toast('Foto lista. Recuerda guardar el informe.'); route();
   }
 };
