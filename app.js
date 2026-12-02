@@ -30,6 +30,7 @@ const CAT = {
   clinico: ['Visita al veterinario', 'Vacuna o desparasitación', 'Medicación', 'Síntoma o malestar', 'Análisis o estudio', 'Otro'],
   conductual: ['Reacción o susto', 'Avance', 'Cambio en casa', 'Mordida o intento', 'Otro']
 };
+const tipoAuto = t => /paseo|salida/i.test(t) ? 'paseo' : /juego|exploraci/i.test(t) ? 'juego' : /práctica|ejercicio|entrena/i.test(t) ? 'entrenamiento' : /descanso|siesta|relaj|masaje/i.test(t) ? 'descanso' : /desayuno|cena|comida|kong/i.test(t) ? 'comida' : '';
 const PLANTILLAS = {
   'Reactividad': [['06:30', 'Paseo de olfateo', '15 min', 'Déjalo olfatear todo lo que quiera. Es para calmarlo, no para cansarlo.'], ['07:30', 'Desayuno en la alfombra olfativa', 'Media ración', 'Esconde el alimento entre los pliegues.'], ['12:30', 'Descanso en su manta', '10 min', 'Premia cada vez que se eche solo.'], ['17:00', 'Paseo con distancia', '20 min', 'Si ves otro perro, para a distancia, deja que mire y premia.'], ['21:00', 'Masaje y relajación', '10 min', 'Movimientos lentos. Si se aleja, él decide.']],
   'Cachorro': [['07:00', 'Salida para hacer sus necesidades', '10 min', 'Premia en el momento en que termina.'], ['07:30', 'Desayuno', '', 'En su lugar, sin apuro.'], ['10:00', 'Juego y exploración', '15 min', 'Sesiones cortas; termina antes de que se canse.'], ['13:00', 'Siesta en su lugar', '1 h', 'Los cachorros necesitan dormir mucho.'], ['16:00', 'Salida y socialización suave', '20 min', 'Deja que observe de lejos lo nuevo.'], ['19:30', 'Cena', '', ''], ['22:00', 'Última salida', '10 min', '']],
@@ -70,6 +71,112 @@ const waLink = (tel, texto) => {
   return 'https://wa.me/' + d + (texto ? '?text=' + encodeURIComponent(texto) : '');
 };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now());
+const addMonths = (s, n) => { const d = parseD(s); d.setMonth(d.getMonth() + n); return fmtD(d); };
+const primeroMes = s => s.slice(0, 8) + '01';
+const mesCorto = s => parseD(s).toLocaleDateString('es-BO', { month: 'short' }).replace('.', '');
+
+/* Razas más vistas en Bolivia y la región (no hay censo oficial), más opciones abiertas. */
+const RAZAS = ['Mestizo', "Ch'api", 'Cruza de dos razas', 'Otro', 'Akita', 'American bully', 'Basset hound', 'Beagle', 'Bichón frisé', 'Border collie', 'Boxer', 'Bull terrier', 'Bulldog francés', 'Bulldog inglés', 'Caniche (Poodle)', 'Cocker spaniel', 'Chihuahua', 'Chow chow', 'Dálmata', 'Dóberman', 'Dogo argentino', 'Gran danés', 'Golden retriever', 'Husky siberiano', 'Jack Russell terrier', 'Labrador retriever', 'Lhasa apso', 'Malamute de Alaska', 'Maltés', 'Pastor alemán', 'Pastor australiano', 'Pastor belga malinois', 'Pastor de Shetland', 'Pekinés', 'Perro sin pelo del Perú', 'Pinscher miniatura', 'Pitbull', 'Pomerania', 'Pug', 'Rottweiler', 'Salchicha (Dachshund)', 'San Bernardo', 'Samoyedo', 'Schnauzer', 'Shar pei', 'Shih tzu', 'Weimaraner', 'Yorkshire terrier'];
+const datalistRazas = () => `<datalist id="razas">${RAZAS.map(r => `<option value="${esc(r)}">`).join('')}</datalist>`;
+
+const TIPOS_MOMENTO = [['', 'Sin tipo'], ['paseo', 'Paseo'], ['juego', 'Juego'], ['entrenamiento', 'Entrenamiento'], ['descanso', 'Descanso'], ['comida', 'Comida'], ['otro', 'Otro']];
+const COLOR_DIA = { sueno: '#C9D6C3', paseo: '#E2C49C', juego: '#E89A85', entrenamiento: '#B8875A', despierto: '#567B63' };
+const NOMBRE_DIA = { sueno: 'Sueño', paseo: 'Paseo', juego: 'Juego', entrenamiento: 'Entrenamiento', despierto: 'Despierto, tranquilo' };
+const TIPO_TARJETA = { lectura: 'Lectura corporal', raza: 'Dato de raza', seguir: 'Para seguir', dato: 'Dato útil' };
+const REACCIONES = ['Visto', '¡Bien hecho!', '¡Qué avance!', 'Hablemos de esto'];
+
+/* Minutos a partir de textos como "15 min", "1 h", "1 h 30", "media hora". */
+function minutos(txt) {
+  const s = String(txt || '').toLowerCase().replace(',', '.');
+  if (/media hora/.test(s)) return 30;
+  const h = s.match(/(\d+(?:\.\d+)?)\s*(h|hora)/), m = s.match(/(\d+)\s*(m|min)/);
+  let t = 0;
+  if (h) t += parseFloat(h[1]) * 60;
+  if (m) t += +m[1];
+  if (!h && !m) { const n = s.match(/^\s*(\d+)\s*$/); if (n) t = +n[1]; }
+  return Math.round(t);
+}
+const fmtMin = x => { const m = Math.round(x); return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : '') : m + ' min'; };
+
+/* Edad en texto ("3 años", "8 meses") → etapa y horas de sueño sugeridas. */
+function etapa(edad) {
+  const s = String(edad || '').toLowerCase(), n = parseFloat(s.replace(',', '.'));
+  let meses = isNaN(n) ? null : (/mes/.test(s) ? n : n * 12);
+  if (meses === null) return { k: 'adulto', txt: 'perro adulto', min: 12, max: 14, sug: 13 };
+  if (meses < 12) return { k: 'cachorro', txt: 'cachorro', min: 18, max: 20, sug: 18 };
+  if (meses >= 84) return { k: 'senior', txt: 'perro mayor de 7 años', min: 14, max: 18, sug: 15 };
+  return { k: 'adulto', txt: 'perro adulto', min: 12, max: 14, sug: 13 };
+}
+
+/* Cómo reparte su día, según la rutina (tipos) y las horas de sueño. */
+function suDia(d, p) {
+  const et = etapa(p.edad), sueno = +p.horas_sueno || et.sug;
+  const act = { paseo: 0, juego: 0, entrenamiento: 0 };
+  let clasificados = 0;
+  d.rutina.forEach(r => { if (act[r.tipo] !== undefined) { act[r.tipo] += minutos(r.duracion); clasificados++; } });
+  d.ejercicios.forEach(e => { act.entrenamiento += (+e.duracion_min || 10) * (e.dias || []).length / 7; });
+  const activas = (act.paseo + act.juego + act.entrenamiento) / 60;
+  const despierto = Math.max(0, 24 - sueno - activas);
+  return { et, sueno, act, despierto, clasificados: clasificados + d.ejercicios.length };
+}
+function donut(partes, centro, sub) {
+  const r = 70, C = 2 * Math.PI * r; let acc = 0;
+  const total = partes.reduce((a, x) => a + x.h, 0) || 24;
+  const arcos = partes.filter(x => x.h > 0).map(x => {
+    const L = C * x.h / total;
+    const c = `<circle cx="90" cy="90" r="70" fill="none" stroke="${x.c}" stroke-width="28" stroke-dasharray="${L.toFixed(2)} ${(C - L).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 90 90)"/>`;
+    acc += L; return c;
+  }).join('');
+  return `<svg width="150" height="150" viewBox="0 0 180 180" role="img" aria-label="${esc(partes.map(x => x.n + ' ' + fmtMin(x.h * 60)).join(', '))}">${arcos}
+    <text x="90" y="88" text-anchor="middle" fill="#F4EAD5" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="26">${esc(centro)}</text>
+    <text x="90" y="110" text-anchor="middle" fill="#C9D6C3" font-family="Quicksand, sans-serif" font-weight="700" font-size="13">${esc(sub)}</text></svg>`;
+}
+
+/* Días con diario por semana (lunes → cantidad de días con algo hecho). */
+function diasPorSemana(diario) {
+  const m = new Map();
+  diario.filter(x => x.hecho).forEach(x => { const k = lunes(x.fecha); if (!m.has(k)) m.set(k, new Set()); m.get(k).add(x.fecha); });
+  return k => m.get(k)?.size || 0;
+}
+
+/* Escalera de beneficios después del programa. */
+function escalera(t, diario, cfg) {
+  const niveles = (cfg?.niveles || []).slice().sort((a, b) => a.meses - b.meses);
+  const base = [t.fin_programa, t.ultima_sesion].filter(Boolean).sort().pop();
+  if (!base || t.estado !== 'seguimiento') return null;
+  const inicio = addMonths(base, 1), dias = diasPorSemana(diario), hoyS = hoy();
+  const nivelDe = (c, fallas) => { let L = -1; niveles.forEach((n, i) => { if (c >= n.meses && (!n.sin_fallas || !fallas)) L = i; }); return L; };
+  let c = 0, fallas = 0, meses = [];
+  for (let i = 0; i < 60; i++) {
+    const a = addMonths(inicio, i), b = addMonths(inicio, i + 1);
+    if (b > hoyS) { meses.push({ a, b, actual: true }); break; }
+    const semanasMes = [];
+    for (let w = lunes(a) < a ? addDays(lunes(a), 7) : lunes(a); addDays(w, 6) < b; w = addDays(w, 7)) semanasMes.push(w);
+    const ok = semanasMes.length > 0 && semanasMes.every(w => dias(w) >= 5);
+    if (ok) c++;
+    else {
+      fallas++;
+      const L = nivelDe(c, 0);
+      c = cfg?.falla === 'cero' || L <= 0 ? 0 : niveles[L - 1].meses;
+    }
+    meses.push({ a, b, ok });
+  }
+  const actual = meses[meses.length - 1];
+  const semActual = [];
+  if (actual?.actual) for (let w = lunes(actual.a) < actual.a ? addDays(lunes(actual.a), 7) : lunes(actual.a); addDays(w, 6) < actual.b; w = addDays(w, 7)) semActual.push({ w, ok: dias(w) >= 5, pasada: addDays(w, 6) < hoyS });
+  return { inicio, esperando: hoyS < inicio, c, fallas, nivel: nivelDe(c, fallas), niveles, semActual, mesesCompletos: meses.filter(m => !m.actual) };
+}
+
+/* Refuerzo inmediato al registrar: mensajes cortos y variados. */
+function mensajeRegistro(diasSemana, nombre, calif) {
+  const falta = Math.max(0, 5 - diasSemana);
+  const base = calif === 3 ? [`¡Qué bien le fue a ${nombre}!`, `${nombre} lo hizo muy bien.`, 'Ese “¡Bien!” cuenta mucho.']
+    : calif === 1 ? ['Anotar lo difícil también es avanzar.', 'Gracias por registrarlo: así Nancy ve el panorama.', 'Los días difíciles enseñan mucho.']
+    : ['Registrado.', 'Anotado. Cada registro suma.', `Un paso más con ${nombre}.`, 'Listo, guardado en su diario.'];
+  const m = base[Math.floor(Math.random() * base.length)];
+  if (falta === 0) return m + ' Semana cumplida.';
+  return m + ` ${diasSemana} de 5 días esta semana.`;
+}
 
 /* ------------------------------------------------------------------ fotos */
 async function achicar(file, max = 1400) {
@@ -104,32 +211,42 @@ function hidratarFotos() {
   });
 }
 const fotoTag = (path, alt, cls) => path ? `<img data-foto="${esc(path)}" alt="${esc(alt || '')}" ${cls ? `class="${cls}"` : ''}>` : '';
+const pubUrl = path => path ? sb.storage.from('publico').getPublicUrl(path).data.publicUrl : '';
+async function subirPublica(carpeta, file, max) {
+  const blob = await achicar(file, max || 900);
+  const path = carpeta + '/' + uid() + '.jpg';
+  const { error } = await sb.storage.from('publico').upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  return path;
+}
 
 /* ------------------------------------------------------------------ estado */
 const S = {
   user: null, admin: false, recovery: false,
-  tutor: null, perros: [], pi: 0, d: null,
-  ui: { dia: 0, open: null, rate: {}, htab: 'clinico', hform: false, hcat: '', hint: '', hdel: null, badge: 0, cod: null, sinCodigo: false, contactos: null, pendiente: '' },
-  A: { tutores: [], tutor: null, perroId: null, d: null, draft: null, nuevo: null, del: false, preview: false }
+  tutor: null, perros: [], pi: 0, d: null, pub: null, bloqueado: false, tarjetas: [], retos: [],
+  ui: { nueva: null, ver: null, vedit: false, eedit: false, retoAbierto: null,  dia: 0, open: null, rate: {}, htab: 'clinico', hform: false, hcat: '', hint: '', hdel: null, badge: 0, cod: null, sinCodigo: false, contactos: null, pendiente: '' },
+  A: { tutores: [], tutor: null, perroId: null, d: null, draft: null, nuevo: null, del: false, preview: false, pag: null, seg: null, tarj: null, metrica: null }
 };
 const perro = () => S.perros[S.pi];
 
-async function cargarDatosPerro(perroId, soloPublicado) {
-  const desde = addDays(hoy(), -84);
+async function cargarDatosPerro(perroId, soloPublicado, desdeFecha) {
+  const desde = desdeFecha && desdeFecha < addDays(hoy(), -84) ? desdeFecha : addDays(hoy(), -84);
   let inf = sb.from('informes').select('*').eq('perro_id', perroId);
   if (soloPublicado) inf = inf.eq('publicado', true);
-  const [r, e, pl, n, d, h, i] = await Promise.all([
+  const [r, e, pl, n, d, h, i, g, rh] = await Promise.all([
     sb.from('rutina').select('*').eq('perro_id', perroId).order('hora'),
     sb.from('ejercicios').select('*').eq('perro_id', perroId).order('hora'),
     sb.from('planes').select('*').eq('perro_id', perroId).maybeSingle(),
     sb.from('notas').select('*').eq('perro_id', perroId).order('fecha', { ascending: false }).limit(20),
     sb.from('diario').select('*').eq('perro_id', perroId).gte('fecha', desde),
     sb.from('historial').select('*').eq('perro_id', perroId).order('fecha', { ascending: false }).order('creado', { ascending: false }),
-    inf.maybeSingle()
+    inf.maybeSingle(),
+    sb.from('tarjetas_ganadas').select('*').eq('perro_id', perroId).order('creado'),
+    sb.from('retos_hechos').select('*').eq('perro_id', perroId).order('periodo')
   ]);
   const err = [r, e, pl, n, d, h, i].find(x => x.error);
   if (err) console.error(err.error);
-  return { rutina: r.data || [], ejercicios: e.data || [], plan: pl.data, notas: n.data || [], diario: d.data || [], historial: h.data || [], informe: i.data };
+  return { rutina: r.data || [], ejercicios: e.data || [], plan: pl.data, notas: n.data || [], diario: d.data || [], historial: h.data || [], informe: i.data, ganadas: g.data || [], hechos: rh.data || [] };
 }
 
 async function cargarTutor() {
@@ -140,7 +257,23 @@ async function cargarTutor() {
   const { data: ps } = await sb.from('perros').select('*').eq('tutor_id', t.id).order('creado');
   S.perros = ps || [];
   S.pi = Math.min(+(localStorage.getItem('tusky_perro') || 0), Math.max(0, S.perros.length - 1));
-  S.d = perro() ? await cargarDatosPerro(perro().id, true) : null;
+  S.d = perro() ? await cargarDatosPerro(perro().id, true, desdeTutor()) : null;
+}
+const desdeTutor = () => S.tutor?.estado === 'seguimiento' ? [S.tutor.fin_programa, S.tutor.ultima_sesion].filter(Boolean).sort().pop() : null;
+
+async function cargarPublico(forzar) {
+  if (S.pub && !forzar) return S.pub;
+  const { data, error } = await sb.from('contenido').select('clave,valor');
+  if (error) console.error(error);
+  S.pub = Object.fromEntries((data || []).map(r => [r.clave, r.valor]));
+  return S.pub;
+}
+async function cargarCatalogos() {
+  const [t, r] = await Promise.all([
+    sb.from('tarjetas').select('*').eq('activa', true).order('orden'),
+    sb.from('retos').select('*').eq('activo', true).order('orden')
+  ]);
+  S.tarjetas = t.data || []; S.retos = r.data || [];
 }
 
 let booting = false;
@@ -154,7 +287,9 @@ async function boot() {
       const { data: adm } = await sb.from('admins').select('user_id').eq('user_id', S.user.id).maybeSingle();
       S.admin = !!adm;
       if (!S.admin) {
-        await cargarTutor();
+        const { data: bloq } = await sb.rpc('marcar_acceso');
+        S.bloqueado = !!bloq;
+        await Promise.all([cargarTutor(), cargarPublico(), cargarCatalogos()]);
         const pend = localStorage.getItem('tusky_codigo');
         if (!S.tutor && pend) {
           const { error } = await sb.rpc('reclamar_codigo', { c: pend });
@@ -162,7 +297,7 @@ async function boot() {
           if (!error) await cargarTutor();
         }
       } else {
-        await cargarTutores();
+        await Promise.all([cargarTutores(), cargarPublico()]);
       }
     }
   } catch (e) { console.error(e); }
@@ -195,9 +330,13 @@ async function route() {
   if (S.admin) {
     if (parts[0] !== 'admin') return ir('#/admin');
     if (parts[1] === 'nuevo') return vAdminNuevo();
+    if (parts[1] === 'pagina') return vAdminPagina();
+    if (parts[1] === 'seguimiento') return vAdminSeguimiento();
+    if (parts[1] === 'tarjetas') return vAdminTarjetas();
     if (parts[1] === 't' && parts[2]) return vAdminTutor(parts[2], parts[3] || 'rutina', q.get('p'));
     return vAdminInicio();
   }
+  if (S.bloqueado) return vBloqueado();
   if (!S.tutor) return vConectar();
   const tab = parts[0] || 'hoy';
   if (tab === 'progreso') return vProgreso();
@@ -210,16 +349,84 @@ async function route() {
 function pintar(html) { app.innerHTML = html; hidratarFotos(); }
 
 /* ------------------------------------------------------------------ acceso */
+const DEF_PUB = {
+  como: { horas: 2, frase: 'La semana tiene 168 horas. Con nosotros pasa 2.', puntos: ['Aprendas a leer a tu perro y anotes lo que ves.', 'Cumplas la rutina todos los días, no solo el día de la sesión.', 'Sigas las indicaciones y nos cuentes cuando algo no funcione.'] },
+  nancy: { nombre: 'Nancy Cárdenas', titulo: 'Etóloga · B.Sc. Domestic Animal Ethology and Welfare, University College Dublin', resumen: '', foto: '' },
+  equipo: { personas: [] },
+  escalera: { falla: 'baja', niveles: [{ meses: 1, texto: 'Precio de programa' }, { meses: 2, texto: '25% menos' }, { meses: 4, texto: '50% menos' }, { meses: 6, texto: 'Gratis', sin_fallas: true }] }
+};
+const pub = k => ({ ...DEF_PUB[k], ...((S.pub || {})[k] || {}) });
+const sello = () => `<span class="sello">${ICO.paw}Aliado verificado Tusky</span>`;
+const aliadosVerificados = () => (pub('equipo').personas || []).filter(x => x.verificado && x.nombre);
+const esAliado = nombre => !!nombre && aliadosVerificados().some(a => a.nombre.trim().toLowerCase() === String(nombre).trim().toLowerCase());
+const parrafos = t => String(t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
+const ok = '<span class="okdot" aria-hidden="true">' + '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>';
+
 function vSplash() {
+  if (!S.pub) cargarPublico().then(() => { if (!S.user && !ruta().parts.length) vSplash(); });
+  const como = pub('como'), n = pub('nancy'), eq = (pub('equipo').personas || []).filter(x => x.nombre);
+  const horas = +como.horas || 2, resto = 168 - horas;
+  const wa = waLink(C.whatsappNancy, 'Hola, quiero saber más sobre Tusky.');
+  pintar(`<div class="landing">
+  <header class="lhero">
+    <picture><source media="(min-width: 760px)" srcset="assets/fotos/portada.jpg"><img src="assets/fotos/portada-movil.jpg" alt="Skadi y Jagger, perros de Tusky" class="hero-bg"></picture>
+    <div class="hero-fade"></div>
+    <nav class="hero-nav" aria-label="Principal"><img src="assets/logo-verde.png" alt="Tusky" class="hero-logo"><span class="grow"></span>
+      <a href="#" data-a="bajar" data-to="forma" class="solo-pc">Nuestra forma de trabajo</a><a href="#" data-a="bajar" data-to="quien" class="solo-pc">Quién te acompaña</a>
+      <a href="#/entrar" class="btn line sm">Entrar</a></nav>
+    <div class="hero-in">
+      <img src="assets/logo-placa.png" alt="Tusky" class="placa">
+      <p class="eyebrow">Etología aplicada y educación para tutores</p>
+      <h1 class="hand hero-h">Entender a tu perro es el primer paso.</h1>
+      <div class="hero-btns"><a class="btn" href="#/codigo">Tengo un código</a><a class="btn ghost" href="#/entrar">Ya tengo cuenta: entrar</a></div>
+    </div>
+  </header>
+
+  <section class="lsec lgrid" id="forma">
+    <div><p class="eyebrow">Nuestra forma de trabajo</p><h2 class="lh2">${esc(como.frase)}</h2>
+      <p class="lead">Lo que más garantiza el resultado es cómo tu perro vive esas ${resto} horas contigo. Por eso contamos con que tú:</p>
+      <ul class="checks">${(como.puntos || []).filter(Boolean).map(x => `<li>${ok}<span>${esc(x)}</span></li>`).join('')}</ul></div>
+    <div class="card semana-card"><p class="small muted" style="font-weight:700">Una semana de tu perro</p>
+      <div class="semana-bar" role="img" aria-label="${horas} horas de sesiones y ${resto} horas con su tutor"><span style="width:${Math.max(1.2, horas / 168 * 100)}%"></span><span></span></div>
+      <div class="row" style="justify-content:space-between"><span><b class="big sand">${horas} h</b><br>sesiones de trabajo dirigido</span><span style="text-align:right"><b class="big">${resto} h</b><br>con su tutor</span></div></div>
+  </section>
+
+  <section class="lnancy" id="quien">
+    <div class="nfoto">${n.foto ? `<img src="${esc(pubUrl(n.foto))}" alt="${esc(n.nombre)}">` : '<img src="assets/logo-placa.png" alt="" class="nlogo">'}</div>
+    <div class="ntexto"><p class="eyebrow" style="color:var(--bg)">Quién te acompaña</p><h2 class="lh2">${esc(n.nombre)}</h2><p class="ntit">${esc(n.titulo)}</p>${parrafos(n.resumen)}</div>
+  </section>
+
+  <section class="lsec">
+    <p class="eyebrow">Lo que vives con Tusky</p><h2 class="lh2">Tú y tu perro, aprendiendo juntos</h2>
+    <div class="vive">
+      <figure><img src="assets/fotos/paso1.jpg" alt="Una tutora agachada junto a Jagger en el jardín" loading="lazy"><figcaption>Las sesiones son contigo presente: aprendes mirando y haciendo.</figcaption></figure>
+      <figure><img src="assets/fotos/paso4.jpg" alt="Skadi salta feliz hacia su tutora" loading="lazy"><figcaption>Celebramos cada avance, por pequeño que sea.</figcaption></figure>
+      <figure><img src="assets/fotos/g1.jpg" alt="Jagger con otros perros y personas en el parque" loading="lazy"><figcaption>Practicamos en la vida real: el parque, la calle, las visitas.</figcaption></figure>
+    </div>
+  </section>
+
+  ${eq.length ? `<section class="lsec lgrid">
+    <div><p class="eyebrow">Equipo y aliados</p><h2 class="lh2">Profesionales en los que confiamos</h2><p class="lead">Si tu veterinario o educador tiene este sello, trabaja en coordinación con nosotros.</p></div>
+    <div class="aliados">${eq.map(x => `<div class="card aliado">${x.foto ? `<img src="${esc(pubUrl(x.foto))}" alt="${esc(x.nombre)}" class="av-g">` : `<span class="av-g">${esc((x.nombre || '?')[0])}</span>`}
+      <div><b>${esc(x.nombre)}</b>${x.verificado ? sello() : ''}${x.rol ? `<p class="sand small" style="font-weight:700;margin-top:6px">${esc(x.rol)}</p>` : ''}${x.resumen ? `<p class="small muted">${esc(x.resumen)}</p>` : ''}</div></div>`).join('')}</div>
+  </section>` : ''}
+
+  <footer class="lfoot"><img src="assets/logo-verde.png" alt="Tusky"><p class="hand grow">Cada perro es distinto, y su plan también.</p>
+    ${wa ? `<a class="btn line" href="${esc(wa)}" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>` : ''}
+    <a href="https://www.instagram.com/tusky_26/" target="_blank" rel="noopener" class="ig">Instagram @tusky_26</a></footer>
+</div>`);
+}
+
+function vBloqueado() {
+  const msg = 'Hola, quiero reactivar mi cuenta del portal de Tusky (correo: ' + (S.user?.email || '') + ').';
   pintar(`<div class="splash">
-    <span class="blob" style="width:340px;height:300px;right:-150px;top:-110px;background:var(--card)"></span>
-    <span class="blob" style="width:300px;height:260px;left:-140px;bottom:120px;background:var(--card2);opacity:.7"></span>
     <img src="assets/logo-placa.png" alt="Tusky" class="placa">
-    <p class="eyebrow" style="font-size:15px">Etología aplicada y educación para tutores</p>
-    <p class="hand" style="font-size:28px">Entender a tu perro es el primer paso.</p>
-    <div style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;margin-top:24px">
-      <a class="btn" href="#/codigo">Tengo un código</a>
-      <a class="btn ghost" href="#/entrar">Ya tengo cuenta: entrar</a>
+    <h1 style="font-size:28px">Tu cuenta está en pausa</h1>
+    <p class="muted" style="max-width:340px">Pasaron más de 6 meses sin actividad, así que pausamos el acceso. Tu historial y el de tu perro siguen guardados.</p>
+    <p class="hand" style="font-size:24px">Para volver, la reactivación cuesta 10 Bs.</p>
+    <div style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <a class="btn" href="${esc(waLink(C.whatsappNancy, msg))}" target="_blank" rel="noopener">Reactivar por WhatsApp</a>
+      <button class="link" data-a="salir">Cerrar sesión</button>
     </div>
   </div>`);
 }
@@ -353,10 +560,85 @@ function logros(d, p) {
   ];
 }
 
+/* ------------------------------------------------------------------ tutor: recompensas */
+function tarjetasElegibles(p) {
+  const raza = String(p.raza || '').toLowerCase();
+  return S.tarjetas.filter(t => !t.raza || (raza && raza.includes(t.raza.toLowerCase())));
+}
+function elegirTarjeta(p, d) {
+  const ganadas = new Set(d.ganadas.map(g => g.tarjeta_id));
+  const libres = tarjetasElegibles(p).filter(t => !ganadas.has(t.id));
+  if (!libres.length) return null;
+  const deRaza = libres.filter(t => t.raza);
+  return (deRaza.length && Math.random() < 0.5 ? deRaza : libres)[0];
+}
+async function darTarjeta(semana, sorpresa, motivo) {
+  const p = perro(), d = S.d, t = elegirTarjeta(p, d);
+  if (!t) return false;
+  const { data, error } = await sb.from('tarjetas_ganadas').insert({ perro_id: p.id, tarjeta_id: t.id, semana, sorpresa }).select().single();
+  if (error) { console.error(error); return false; }
+  d.ganadas.push(data);
+  S.ui.nueva = { id: t.id, motivo };
+  return true;
+}
+async function revisarPremios(fechaRegistro, nuevo) {
+  const p = perro(), d = S.d;
+  if (!p || !d || !S.tarjetas.length) return;
+  const dias = diasPorSemana(d.diario);
+  if (S.tutor.estado === 'seguimiento') {
+    const esc_ = escalera(S.tutor, d.diario, pub('escalera'));
+    const ult = esc_?.mesesCompletos.filter(m => m.ok).pop();
+    if (ult && !d.ganadas.some(g => g.semana === ult.a && !g.sorpresa)) await darTarjeta(ult.a, false, 'Cumpliste un mes completo con el diario. Ganaste una tarjeta nueva:');
+  } else {
+    for (const w of [lunes(fechaRegistro || hoy()), addDays(lunes(hoy()), -7)]) {
+      if (dias(w) >= 5 && !d.ganadas.some(g => g.semana === w && !g.sorpresa)) {
+        if (await darTarjeta(w, false, `Llenaste el diario ${dias(w)} de 7 días. Desbloqueaste una tarjeta nueva:`)) break;
+      }
+    }
+  }
+  const w = lunes(fechaRegistro || hoy());
+  if (nuevo && !S.ui.nueva && Math.random() < 0.1 && !d.ganadas.some(g => g.sorpresa && g.semana === w)) {
+    await darTarjeta(w, true, '¡Sorpresa! Por registrar hoy, una tarjeta extra:');
+  }
+}
+function tarjetaGrande(t, extra) {
+  return `<article class="tarjeta">
+    <div class="row" style="justify-content:space-between"><span class="tipo">${esc(TIPO_TARJETA[t.tipo] || 'Dato útil')}</span>${extra || ''}</div>
+    <h2>${esc(t.titulo)}</h2>
+    <p>${esc(t.texto)}</p>
+    ${t.enlace ? `<a class="btn sm" href="${esc(t.enlace)}" target="_blank" rel="noopener" style="align-self:flex-start">Abrir enlace</a>` : ''}
+    ${t.consejo ? `<p class="hand">${esc(t.consejo)}</p>` : ''}
+  </article>`;
+}
+function celebracion() {
+  const n = S.ui.nueva; if (!n) return '';
+  const t = S.tarjetas.find(x => x.id === n.id); if (!t) return '';
+  return `<div class="celebra card" role="dialog" aria-label="Tarjeta nueva">
+    <p class="hand" style="font-size:32px">¡Bien hecho!</p><p class="small">${esc(n.motivo)}</p>
+    ${tarjetaGrande(t)}
+    <button data-a="cerrarnueva">Guardar en mi colección</button></div>`;
+}
+function coleccion(p, d) {
+  const elegibles = tarjetasElegibles(p), mias = d.ganadas.map(g => ({ g, t: S.tarjetas.find(x => x.id === g.tarjeta_id) })).filter(x => x.t).reverse();
+  const faltan = Math.max(0, elegibles.length - mias.length);
+  const ver = S.ui.ver && S.tarjetas.find(x => x.id === S.ui.ver);
+  return `<div class="row" style="justify-content:space-between;align-items:baseline"><h2>Tu colección</h2><span class="small muted">${mias.length} de ${elegibles.length}</span></div>
+    ${ver ? `<div>${tarjetaGrande(ver, `<button class="x" data-a="vertarjeta" data-id="" aria-label="Cerrar">${ICO.x}</button>`)}</div>` : ''}
+    <div class="coleccion">${mias.map(({ g, t }) => `<button class="mini ${S.ui.ver === t.id ? 'on' : ''}" data-a="vertarjeta" data-id="${esc(t.id)}"><span class="tipo">${esc(TIPO_TARJETA[t.tipo] || '')}${g.sorpresa ? ' · sorpresa' : ''}</span><b>${esc(t.titulo)}</b></button>`).join('')}
+    ${faltan ? `<div class="mini locked"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>${faltan === 1 ? '1 por descubrir' : faltan + ' por descubrir'}</span></div>` : ''}</div>
+    <p class="tiny muted">${S.tutor.estado === 'seguimiento' ? 'Cada mes con el diario constante abre una tarjeta.' : 'Cada semana con el diario lleno al menos 5 días abre una tarjeta. A veces, un registro trae una sorpresa.'}</p>`;
+}
+
 /* ------------------------------------------------------------------ tutor: Hoy */
+function revisarAlEntrar() {
+  if (S.ui.revisado || !perro() || !S.d) return;
+  S.ui.revisado = true;
+  revisarPremios(null, false).then(() => { if (S.ui.nueva) route(); }).catch(console.error);
+}
 function vHoy() {
   const p = perro();
   if (!p) return shellTutor('hoy', sinPerro());
+  revisarAlEntrar();
   const d = S.d, fecha = hoy(S.ui.dia);
   const items = itemsDelDia(d, fecha);
   const reg = new Map(d.diario.filter(x => x.fecha === fecha).map(x => [x.item_tipo + ':' + x.item_id, x]));
@@ -379,6 +661,7 @@ function vHoy() {
           ${it.tipo === 'ejercicio' ? `<span class="tag">Ejercicio · ${semHechas} de ${it.metas} esta semana</span>` : ''}
           <b>${esc(it.t)}</b>
           <span class="tiny muted">${esc([ahora === it ? 'Ahora' : '', it.sub, r?.calificacion ? CALIF[r.calificacion] : ''].filter(Boolean).join(' · '))}</span>
+          ${r?.reaccion ? `<span class="reac">Nancy: ${esc(r.reaccion)}</span>` : ''}
         </button>
         <button class="check ${hecho ? 'on' : ''}" data-a="tog" data-k="${esc(k)}" aria-pressed="${hecho}" aria-label="${hecho ? 'Desmarcar' : 'Marcar como hecho'}: ${esc(it.t)}">${ICO.check}</button>
       </div>
@@ -395,6 +678,7 @@ function vHoy() {
   <div class="top"><img src="assets/logo-verde.png" alt="Tusky"><div class="t"><p class="eyebrow">${esc(fechaLarga(hoy()))}</p><h1 style="font-size:26px">Hola${nombre ? ', ' + esc(nombre) : ''}</h1></div>
     <a class="btn ghost sm" href="${esc(waLink(C.whatsappNancy))}" target="_blank" rel="noopener" aria-label="Escribir a Nancy por WhatsApp">Nancy</a></div>
   <div class="wrap">
+    ${celebracion()}
     ${selectorPerros()}
     <div class="card hero row" style="gap:16px">
       <div class="ring" style="background:conic-gradient(var(--sand) 0 ${pct}%, var(--bg) 0)"><div class="ph">${fotoTag(p.foto, 'Foto de ' + p.nombre) || 'Foto'}</div></div>
@@ -402,6 +686,7 @@ function vHoy() {
         <p class="muted" style="margin:2px 0 8px"><b class="sand" style="font-size:17px">${hechos} de ${items.length}</b> hechos ${S.ui.dia ? 'ayer' : 'hoy'}</p>
         <span class="pill">${ICO.flame}${sem.racha} ${sem.racha === 1 ? 'semana constante' : 'semanas constantes'}</span></div>
     </div>
+    ${avisoHoy(p, d, items, reg)}
     <div class="seg"><button class="${S.ui.dia === -1 ? 'on' : ''}" data-a="dia" data-n="-1">Ayer</button><button class="${S.ui.dia === 0 ? 'on' : ''}" data-a="dia" data-n="0">Hoy</button></div>
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Tu día con ${esc(p.nombre)}</h2><span class="tiny muted">Rutina de Nancy</span></div>
     ${items.length ? filas : `<div class="msg">Nancy todavía está armando la rutina de ${esc(p.nombre)}. Mientras tanto, completa su perfil y su historial.</div>`}
@@ -410,19 +695,115 @@ function vHoy() {
   </div>`);
 }
 
+function avisoHoy(p, d, items, reg) {
+  const sem = semanas(d.diario), algoHoy = d.diario.some(x => x.fecha === hoy() && x.hecho);
+  if (S.tutor.estado === 'seguimiento') {
+    const r = retoActual('semanal', d);
+    return r && !r.hecho ? `<a href="#/progreso" class="aviso"><span class="tipo">Reto de la semana</span><b>${esc(r.reto.titulo)}</b></a>` : '';
+  }
+  if (sem.actual >= 5) return `<div class="aviso ok"><b>Semana cumplida.</b> Lo que anotes ahora también ayuda a Nancy a ver cómo sigue ${esc(p.nombre)}.</div>`;
+  const falta = 5 - sem.actual, quedan = 6 - wd(hoy()) + (algoHoy ? 0 : 1);
+  if (falta <= 2 && quedan >= falta) return `<div class="aviso"><b>${falta === 1 ? 'Te falta 1 día' : 'Te faltan 2 días'} para tu tarjeta de la semana.</b>${algoHoy ? '' : ' Hoy puede ser uno.'}</div>`;
+  if (!algoHoy && new Date().getHours() >= 18 && items.length) return `<div class="aviso"><b>¿Cómo estuvo ${esc(p.nombre)} hoy?</b> Marca aunque sea un momento.</div>`;
+  return '';
+}
+
 async function guardarDiario(k, cambios) {
   const p = perro(); const [tipo, id] = k.split(':');
   const fila = { perro_id: p.id, fecha: hoy(S.ui.dia), item_tipo: tipo, item_id: id, ...cambios, actualizado: new Date().toISOString() };
   const { data, error } = await sb.from('diario').upsert(fila, { onConflict: 'perro_id,fecha,item_tipo,item_id' }).select().single();
   if (error) return fallo(error);
+  const antes = S.d.diario.some(x => x.fecha === data.fecha && x.hecho);
   S.d.diario = S.d.diario.filter(x => !(x.fecha === data.fecha && x.item_tipo === data.item_tipo && x.item_id === data.item_id)).concat(data);
+  if (data.hecho) {
+    const dias = diasPorSemana(S.d.diario)(lunes(data.fecha));
+    toast(mensajeRegistro(dias, p.nombre, data.calificacion));
+    await revisarPremios(data.fecha, !antes);
+  }
   route();
+}
+
+/* ------------------------------------------------------------------ tutor: seguimiento */
+function retoActual(frec, d) {
+  const lista = S.retos.filter(r => r.frecuencia === frec);
+  if (!lista.length) return null;
+  const periodo = frec === 'semanal' ? lunes(hoy()) : primeroMes(hoy());
+  const ya = d.hechos.find(h => h.periodo === periodo && lista.some(r => r.id === h.reto_id));
+  if (ya) return { reto: lista.find(r => r.id === ya.reto_id), periodo, hecho: true };
+  const hechos = new Set(d.hechos.map(h => h.reto_id));
+  const pend = lista.filter(r => !hechos.has(r.id));
+  const idx = Math.floor((parseD(periodo) - parseD('2026-01-05')) / 864e5 / (frec === 'semanal' ? 7 : 30));
+  return { reto: pend[0] || lista[((idx % lista.length) + lista.length) % lista.length], periodo, hecho: false };
+}
+function tarjetaReto(r, frec) {
+  if (!r) return '';
+  const abierto = S.ui.retoAbierto === frec;
+  const fin = frec === 'semanal' ? 'Hasta el domingo' : 'Quedan ' + Math.max(1, Math.round((parseD(addMonths(r.periodo, 1)) - parseD(hoy())) / 864e5)) + ' días';
+  return `<div class="card reto">
+    <div class="row" style="justify-content:space-between"><span class="pill ${frec === 'mensual' ? 'sandp' : ''}">${frec === 'mensual' ? 'Reto del mes' : 'Reto de la semana'}</span><span class="tiny muted" style="font-weight:700">${r.hecho ? '¡Hecho!' : fin}</span></div>
+    <b style="font-size:17px;display:block;margin-top:8px">${esc(r.reto.titulo)}</b>
+    ${r.reto.descripcion ? `<p class="small" style="margin-top:4px;color:var(--soft)">${esc(r.reto.descripcion)}</p>` : ''}
+    ${r.hecho ? '' : abierto ? `<form data-f="reto" data-reto="${esc(r.reto.id)}" data-periodo="${esc(r.periodo)}" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+        <label class="f">¿Cómo les fue? (opcional)<textarea name="nota" placeholder="Dónde fueron, cómo reaccionó, qué te sorprendió"></textarea></label>
+        <button>Guardar reto cumplido</button></form>`
+      : `<button class="line full" style="margin-top:10px" data-a="retoabrir" data-f="${frec}">Lo hicimos: contar cómo fue</button>`}
+  </div>`;
+}
+function bloqueSeguimiento(p, d) {
+  const e = escalera(S.tutor, d.diario, pub('escalera'));
+  const fin = S.tutor.fin_programa;
+  const insignias = d.hechos.map(h => ({ h, r: S.retos.find(x => x.id === h.reto_id) })).filter(x => x.r).reverse();
+  const nivel = e && e.nivel >= 0 ? e.niveles[e.nivel] : null;
+  const wa = waLink(C.whatsappNancy, `Hola Nancy, quiero pedir una sesión de refuerzo para ${p.nombre}${nivel ? ' con mi beneficio: ' + nivel.texto : ''}.`);
+  return `<p class="hand" style="font-size:23px">${fin ? 'Terminaron el programa el ' + esc(fechaCorta(fin)) + '. ' : ''}El aprendizaje sigue.</p>
+  ${e ? `<div class="card forest" style="display:flex;flex-direction:column;gap:12px">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><b class="sand small">Tu beneficio para una sesión de refuerzo</b><span class="tiny muted">${e.c} ${e.c === 1 ? 'mes constante' : 'meses constantes'}</span></div>
+    <ol class="escalera">${e.niveles.map((n, i) => `<li class="${i <= e.nivel ? 'on' : ''} ${i === e.nivel ? 'cur' : ''}"><span class="disc">${i <= e.nivel ? ICO.check : ''}</span><b>${n.meses} ${n.meses === 1 ? 'mes' : 'meses'}</b><span>${esc(n.texto)}</span></li>`).join('')}</ol>
+    <div class="card" style="background:var(--bg)">${e.esperando ? `<b>Empieza a contar el ${esc(fechaCorta(e.inicio))}</b><p class="tiny muted" style="margin-top:4px">Un mes después de tu última sesión.</p>`
+      : nivel ? `<b>Hoy tienes: sesión de refuerzo con ${esc(nivel.texto.toLowerCase())}</b><p class="tiny muted" style="margin-top:4px">Para un problema específico. Si usas tu beneficio o tomas cualquier sesión, el contador vuelve a empezar un mes después.</p>`
+      : `<b>Llena el diario para subir el primer escalón</b><p class="tiny muted" style="margin-top:4px">Un mes cuenta si todas sus semanas tienen el diario lleno al menos 5 días. Si un mes no se cumple, bajas un escalón.</p>`}</div>
+    ${!e.esperando && e.semActual.length ? `<div><p class="tiny muted" style="font-weight:700;margin-bottom:6px">Este mes: ${e.semActual.filter(x => x.ok).length} de ${e.semActual.length} semanas constantes</p><div class="semanas">${e.semActual.map(x => `<span class="${x.ok ? 'on' : ''}"></span>`).join('')}</div></div>` : ''}
+    ${nivel && wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Pedir mi sesión por WhatsApp</a>` : ''}
+  </div>` : ''}
+  <h2>Tus retos</h2>
+  ${tarjetaReto(retoActual('mensual', d), 'mensual')}
+  ${tarjetaReto(retoActual('semanal', d), 'semanal')}
+  ${insignias.length ? `<div><p class="tiny muted" style="font-weight:700;margin-bottom:8px">Retos cumplidos</p><div class="insignias">${insignias.map(({ h, r }) => `<span class="insignia" title="${esc(h.nota)}">${esc(r.titulo.length > 28 ? r.titulo.slice(0, 26) + '…' : r.titulo)} · ${esc(mesCorto(h.periodo))}</span>`).join('')}</div></div>` : ''}`;
+}
+function bloqueHoras(p) {
+  const h = +S.tutor.horas_sesion || 2, resto = Math.round((168 - h) * 10) / 10;
+  return `<div class="card forest" style="display:flex;flex-direction:column;gap:10px">
+    <p class="sand small" style="font-weight:700">Esta semana</p>
+    <div class="semana-bar" role="img" aria-label="${h} horas con Nancy y ${resto} horas contigo"><span style="width:${Math.max(1.2, h / 168 * 100)}%"></span><span></span></div>
+    <div class="row" style="justify-content:space-between"><span><b class="sand" style="font-size:19px">${h} h</b> con Nancy</span><span><b style="font-size:19px">${resto} h</b> contigo</span></div>
+    <p class="hand">Lo que ${esc(p.nombre)} aprende, lo aprende sobre todo contigo.</p></div>`;
+}
+function bloqueDia(p, d) {
+  const x = suDia(d, p);
+  const partes = [['sueno', x.sueno], ['paseo', x.act.paseo / 60], ['juego', x.act.juego / 60], ['entrenamiento', x.act.entrenamiento / 60], ['despierto', x.despierto]].map(([k, h]) => ({ k, h, n: NOMBRE_DIA[k], c: COLOR_DIA[k] }));
+  const et = x.et, escala = [Math.max(4, et.min - 5), Math.min(22, et.max + 5)], rango = escala[1] - escala[0];
+  const pos = v => Math.max(0, Math.min(100, (v - escala[0]) / rango * 100));
+  const dentro = x.sueno >= et.min && x.sueno <= et.max;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:14px">
+    <div><h2 style="font-size:21px">Su día en 24 horas</h2><p class="small muted" style="margin-top:2px">Calculado con su rutina y las horas de sueño que anotas.</p></div>
+    <div class="row" style="gap:14px;align-items:center">${donut(partes, fmtMin(x.sueno * 60).replace(' 00', ''), 'durmiendo')}
+      <ul class="leyenda">${partes.map(q => `<li><span style="background:${q.c}"></span><span class="grow">${esc(q.n)}</span><b>${esc(fmtMin(q.h * 60))}</b></li>`).join('')}</ul></div>
+    <div class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:10px">
+      <b>¿Cuánto duerme ${esc(p.nombre)} en un día?</b>
+      <div class="row"><button class="circ" data-a="sueno" data-n="-1" aria-label="Una hora menos">−</button><p class="grow" style="text-align:center;font-family:Fraunces,serif;font-size:30px;font-weight:700">${x.sueno} h</p><button class="circ" data-a="sueno" data-n="1" aria-label="Una hora más">+</button></div>
+      <div class="rango" role="img" aria-label="Recomendado para un ${esc(et.txt)}: de ${et.min} a ${et.max} horas. ${dentro ? 'Está dentro del rango.' : 'Está fuera del rango.'}"><span class="zona" style="left:${pos(et.min)}%;width:${pos(et.max) - pos(et.min)}%"></span><span class="marca" style="left:calc(${pos(x.sueno)}% - 2px)"></span></div>
+      <div class="row tiny muted" style="justify-content:space-between"><span>${escala[0]} h</span><span>Recomendado: ${et.min} a ${et.max} h</span><span>${escala[1]} h</span></div>
+      <p class="tiny muted">Guía general: cachorros 18 a 20 h · adultos 12 a 14 h · mayores de 7 años 14 a 18 h. ${+p.horas_sueno ? '' : 'Mientras no lo cambies, usamos lo sugerido para su edad.'} Ante dudas, consulta con tu veterinario.</p>
+    </div>
+    ${x.clasificados ? '<p class="tiny muted">Paseo, juego y entrenamiento salen de los momentos de su rutina. Lo que no es sueño ni actividad cuenta como “despierto, tranquilo”.</p>' : '<p class="tiny muted">Cuando Nancy marque el tipo de cada momento de la rutina (paseo, juego, entrenamiento), aquí verás cuánto tiempo dedica a cada cosa.</p>'}
+  </div>`;
 }
 
 /* ------------------------------------------------------------------ tutor: Progreso */
 function vProgreso() {
   const p = perro();
   if (!p) return shellTutor('progreso', sinPerro());
+  revisarAlEntrar();
   const d = S.d, sem = semanas(d.diario), semana = lunes(hoy());
   const estaSemana = d.diario.filter(x => lunes(x.fecha) === semana && x.calificacion);
   const cuenta = n => estaSemana.filter(x => x.calificacion === n).length;
@@ -431,13 +812,17 @@ function vProgreso() {
   shellTutor('progreso', `
   <div class="top"><div class="t"><p class="eyebrow">${d.plan ? 'Semana ' + esc(d.plan.semana) + ' de ' + esc(d.plan.sesiones) + ' del plan' : 'Tu avance'}</p><h1>Progreso de ${esc(p.nombre)}</h1></div><img src="assets/logo-verde.png" alt="Tusky"></div>
   <div class="wrap">
+    ${celebracion()}
     ${selectorPerros()}
+    ${S.tutor.estado === 'seguimiento' ? bloqueSeguimiento(p, d) : bloqueHoras(p)}
     <div class="card">
       <div class="row" style="align-items:baseline;gap:8px"><b style="font-family:Fraunces,serif;font-size:34px;color:var(--sand)">${sem.racha}</b><span style="font-weight:700">${sem.racha === 1 ? 'semana constante' : 'semanas constantes'}</span></div>
       <div class="dots" style="margin:12px 0 10px" aria-label="Últimas 8 semanas">${sem.lista.map((s, i) => `<span class="${s.dias >= 5 ? 'on' : ''} ${i === 7 && s.dias < 5 ? 'cur' : ''}" title="${s.dias} días"></span>`).join('')}</div>
       <p class="small muted">Una semana cuenta si llenas el diario 5 de 7 días. Esta semana vas ${sem.actual} de 5.</p>
     </div>
     ${objs.length ? `<div class="card"><h3 style="margin-bottom:10px">Objetivos con Nancy</h3>${objs.map(o => `<div class="row" style="justify-content:space-between;font-weight:700"><span>${esc(o.texto)}</span><span class="sand">${+o.progreso || 0} %</span></div><div class="bar"><i style="width:${Math.min(100, +o.progreso || 0)}%"></i></div>`).join('')}</div>` : ''}
+    ${bloqueDia(p, d)}
+    ${coleccion(p, d)}
     <div class="grid3">${[3, 2, 1].map(n => `<div class="stat"><b ${n === 3 ? 'class="sand"' : ''}>${cuenta(n)}</b><span class="tiny">${CALIF[n]}</span></div>`).join('')}</div>
     <p class="tiny muted" style="text-align:center;margin-top:-6px">Cómo le fue a ${esc(p.nombre)} esta semana, momento a momento</p>
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Logros</h2><span class="small muted">${L.filter(x => x.ok).length} de ${L.length}</span></div>
@@ -459,18 +844,61 @@ function listaHistorial(items, puedeBorrar) {
     ${puedeBorrar(e) ? `<button class="sm ${S.ui.hdel === e.id ? 'danger' : 'ghost'}" data-a="hborrar" data-id="${esc(e.id)}">${S.ui.hdel === e.id ? '¿Borrar?' : 'Borrar'}</button>` : ''}</div>
   </div></div>`).join('');
 }
+const telLink = t => { const d = String(t || '').replace(/[^\d+]/g, ''); return d.length >= 7 ? 'tel:' + d : ''; };
+const ROLES_EDU = ['Educador canino', 'Adiestrador', 'Etólogo', 'Paseador', 'Guardería', 'Otro'];
+const datalistAliados = () => `<datalist id="aliados">${aliadosVerificados().map(a => `<option value="${esc(a.nombre)}">${esc(a.rol || '')}</option>`).join('')}</datalist>`;
+function bloqueVet(p) {
+  const v = p.vet_actual || {};
+  if (S.ui.vedit) return `<form data-f="vet" class="card actual" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="justify-content:space-between"><b class="sand small">Veterinaria actual</b><button type="button" class="x" data-a="vcerrar" aria-label="Cerrar">${ICO.x}</button></div>
+    <div class="fields">
+      <label class="f">Nombre<input name="nombre" list="aliados" value="${esc(v.nombre)}" required placeholder="Dra. Paola Paz"></label>
+      <label class="f">Clínica o lugar<input name="lugar" value="${esc(v.lugar)}"></label>
+      <label class="f">Teléfono o WhatsApp<input name="telefono" type="tel" value="${esc(v.telefono)}"></label>
+      <label class="f">Desde cuándo la atiende<input name="desde" value="${esc(v.desde)}" placeholder="marzo de 2026"></label>
+    </div>${datalistAliados()}
+    <p class="tiny muted">Si cambias de veterinaria, la anterior queda guardada en tus contactos.</p>
+    <button>Guardar</button></form>`;
+  if (!v.nombre) return `<button class="dash" data-a="vabrir">+ Agregar su veterinaria actual</button>`;
+  const wa = waLink(v.telefono), tel = telLink(v.telefono);
+  return `<div class="card actual" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="justify-content:space-between"><b class="sand small">Veterinaria actual</b><button class="line sm" data-a="vabrir">Cambiar</button></div>
+    <div class="row" style="gap:12px"><span class="av-g">${ICO.hist}</span><div class="grow"><b style="font-size:17px">${esc(v.nombre)}</b>${v.lugar ? `<br><span class="small muted">${esc(v.lugar)}</span>` : ''}${esAliado(v.nombre) ? '<br>' + sello() : ''}</div></div>
+    ${v.desde ? `<p class="tiny muted">Atiende a ${esc(p.nombre)} desde ${esc(v.desde)}</p>` : ''}
+    ${wa || tel ? `<div class="row">${wa ? `<a class="btn sm grow" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${tel ? `<a class="btn line sm grow" href="${esc(tel)}">Llamar</a>` : ''}</div>` : ''}
+  </div>`;
+}
+function bloqueEducadores(p) {
+  const lista = p.educadores || [];
+  const fila = (e, i) => `<div class="row" style="gap:12px"><span class="av-g">${esc((e.nombre || '?')[0])}</span><div class="grow"><b>${esc(e.nombre)}</b><br><span class="small muted">${esc(e.rol || '')}</span>${esAliado(e.nombre) ? '<br>' + sello() : ''}</div>
+    ${waLink(e.telefono) ? `<a class="btn line sm" href="${esc(waLink(e.telefono))}" target="_blank" rel="noopener" aria-label="WhatsApp de ${esc(e.nombre)}">WhatsApp</a>` : ''}
+    ${i >= 0 ? `<button class="x" data-a="equitar2" data-i="${i}" aria-label="Quitar a ${esc(e.nombre)}">${ICO.x}</button>` : ''}</div>`;
+  return `<div class="card actual" style="display:flex;flex-direction:column;gap:12px">
+    <div class="row" style="justify-content:space-between"><b class="sand small">Quién educa a ${esc(p.nombre)} ahora</b>${S.ui.eedit ? '' : '<button class="line sm" data-a="eabrir">+ Agregar</button>'}</div>
+    <div class="row" style="gap:12px"><img src="assets/logo-placa.png" alt="" class="av-g" style="object-fit:contain;background:var(--cream)"><div class="grow"><b>${esc(pub('nancy').nombre)}</b><br><span class="small muted">Etóloga · Tusky</span></div><a class="btn sm" href="${esc(waLink(C.whatsappNancy))}" target="_blank" rel="noopener">WhatsApp</a></div>
+    ${lista.map(fila).join('')}
+    ${S.ui.eedit ? `<form data-f="educador" class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:10px">
+      <div class="fields"><label class="f">Nombre<input name="nombre" list="aliados" required></label>
+      <label class="f">Rol<select name="rol">${ROLES_EDU.map(r => `<option>${r}</option>`).join('')}</select></label>
+      <label class="f">Teléfono o WhatsApp<input name="telefono" type="tel"></label></div>${datalistAliados()}
+      <div class="row"><button>Agregar</button><button type="button" class="ghost" data-a="ecerrar">Cancelar</button></div></form>`
+      : '<p class="tiny muted">Educadores, adiestradores o paseadores que trabajan hoy con tu perro. Así Nancy sabe con quién coordinar.</p>'}
+  </div>`;
+}
 function vHistorial() {
   const p = perro();
   if (!p) return shellTutor('historial', sinPerro());
   const t = S.ui.htab, cats = CAT[t];
   if (!cats.includes(S.ui.hcat)) S.ui.hcat = cats[0];
   const contactos = (S.tutor.contactos || []).filter(c => c.nombre);
+  if (p.vet_actual?.nombre && !contactos.some(c => c.nombre === p.vet_actual.nombre)) contactos.unshift({ nombre: p.vet_actual.nombre });
   const items = S.d.historial.filter(e => e.tipo === t);
   shellTutor('historial', `
   <div class="top"><div class="t"><p class="eyebrow">${esc(p.nombre)} · todo en orden</p><h1>Historial</h1></div><img src="assets/logo-verde.png" alt="Tusky"></div>
   <div class="wrap">
     ${selectorPerros()}
     <div class="seg" role="tablist"><button role="tab" class="${t === 'clinico' ? 'on' : ''}" data-a="htab" data-t="clinico" aria-selected="${t === 'clinico'}">Clínico</button><button role="tab" class="${t === 'conductual' ? 'on' : ''}" data-a="htab" data-t="conductual" aria-selected="${t === 'conductual'}">Conductual</button></div>
+    ${t === 'clinico' ? bloqueVet(p) : bloqueEducadores(p)}
     ${S.ui.hform ? `<form data-f="historial" class="card" style="border:2px solid var(--sand);display:flex;flex-direction:column;gap:12px">
       <div class="row" style="justify-content:space-between"><h2 style="font-size:20px">Algo nuevo</h2><button type="button" class="x" data-a="hcerrar" aria-label="Cerrar">${ICO.x}</button></div>
       <div class="chips" role="group" aria-label="Tipo">${cats.map(c => `<button type="button" class="chip ${c === S.ui.hcat ? 'on' : ''}" data-a="hcat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -491,7 +919,7 @@ function vHistorial() {
 function camposPerro(p) {
   const sel = (n, l, v, ops) => `<label class="f">${l}<select name="${n}">${(ops.includes(v) || !v ? ops : [v, ...ops]).map(o => `<option ${o === v ? 'selected' : ''} value="${esc(o)}">${esc(o || '—')}</option>`).join('')}</select></label>`;
   const inp = (n, l, v) => `<label class="f">${l}<input name="${n}" value="${esc(v)}"></label>`;
-  return `<div class="fields">${inp('nombre', 'Nombre', p.nombre)}${sel('especie', 'Especie', p.especie, ['Perro', 'Gato'])}${inp('raza', 'Raza o mezcla', p.raza)}${inp('edad', 'Edad', p.edad)}${sel('sexo', 'Sexo', p.sexo, ['', 'Macho', 'Hembra'])}${sel('esterilizado', 'Esterilización', p.esterilizado, ['', 'Sí', 'No', 'No sé'])}${inp('peso', 'Peso aproximado (kg)', p.peso)}${inp('color', 'Color o señas', p.color)}${sel('origen', '¿De dónde viene?', p.origen, ['', 'Adoptado de albergue o fundación', 'Rescatado de la calle', 'De criador', 'De conocidos o regalo', 'Otro'])}${inp('llegada', '¿A qué edad llegó a casa?', p.llegada)}</div>`;
+  return `<div class="fields">${inp('nombre', 'Nombre', p.nombre)}${sel('especie', 'Especie', p.especie, ['Perro', 'Gato'])}<label class="f">Raza<input name="raza" list="razas" value="${esc(p.raza)}" placeholder="Escribe unas letras: “Past”…" autocomplete="off"></label>${inp('edad', 'Edad', p.edad)}${sel('sexo', 'Sexo', p.sexo, ['', 'Macho', 'Hembra'])}${sel('esterilizado', 'Esterilización', p.esterilizado, ['', 'Sí', 'No', 'No sé'])}${inp('peso', 'Peso aproximado (kg)', p.peso)}${inp('color', 'Color o señas', p.color)}${sel('origen', '¿De dónde viene?', p.origen, ['', 'Adoptado de albergue o fundación', 'Rescatado de la calle', 'De criador', 'De conocidos o regalo', 'Otro'])}${inp('llegada', '¿A qué edad llegó a casa?', p.llegada)}</div>${datalistRazas()}`;
 }
 function camposTutor(t, admin) {
   const inp = (n, l, v, type) => `<label class="f">${l}<input name="${n}" type="${type || 'text'}" value="${esc(v)}"></label>`;
@@ -567,7 +995,7 @@ async function cargarTutores() {
 }
 function shellAdmin(activo, cuerpo) {
   pintar(`<header class="ahead"><img src="assets/logo-verde.png" alt="Tusky"><div><p class="eyebrow">Etología aplicada y educación para tutores</p><p style="font-family:Fraunces,serif;font-size:22px;font-weight:700">Panel de Nancy</p></div>
-    <nav aria-label="Panel"><a href="#/admin" class="${activo === 'tutores' ? 'on' : ''}">Tutores</a><a href="#/admin/nuevo" class="${activo === 'nuevo' ? 'on' : ''}">Crear tutor</a><a href="#/admin" data-a="salir">Salir</a></nav></header>
+    <nav aria-label="Panel">${[['tutores', '#/admin', 'Tutores'], ['nuevo', '#/admin/nuevo', 'Crear tutor'], ['seguimiento', '#/admin/seguimiento', 'Seguimiento'], ['tarjetas', '#/admin/tarjetas', 'Tarjetas'], ['pagina', '#/admin/pagina', 'Página']].map(([k, h, l]) => `<a href="${h}" class="${activo === k ? 'on' : ''}" ${activo === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}<a href="#/admin" data-a="salir">Salir</a></nav></header>
   <div class="wrap wide">${cuerpo}</div>`);
 }
 function listaTutores(selId) {
@@ -577,14 +1005,151 @@ function listaTutores(selId) {
 function vAdminInicio() {
   S.A.nuevo = null;
   shellAdmin('tutores', `<div class="adm"><aside class="card"><h3 style="margin-bottom:10px">Tus tutores</h3>${listaTutores()}</aside>
-  <section class="card"><h2>Bienvenida, Nancy</h2>
+  <section style="display:flex;flex-direction:column;gap:14px">${tarjetaMetrica()}<div class="card"><h2>Bienvenida, Nancy</h2>
     <ol style="line-height:1.8;padding-left:20px;margin-top:10px">
       <li>Toca <b>Crear tutor</b>, carga sus datos y los de su perro, y elige una rutina tipo.</li>
       <li>Copia el mensaje con el código y mándaselo por WhatsApp.</li>
       <li>El tutor entra, escribe el código y crea su contraseña.</li>
       <li>Desde aquí ajustas su rutina, sus ejercicios, el plan, las notas y el perfil etológico.</li>
     </ol>
-    <a class="btn" href="#/admin/nuevo" style="margin-top:14px">Crear tutor</a></section></div>`);
+    <a class="btn" href="#/admin/nuevo" style="margin-top:14px">Crear tutor</a></div></section></div>`);
+}
+
+/* ------------------------------------------------------------------ panel: métrica */
+async function cargarMetrica() {
+  const semPasada = addDays(lunes(hoy()), -7);
+  const { data, error } = await sb.from('diario').select('perro_id,fecha').eq('hecho', true).gte('fecha', semPasada).lt('fecha', lunes(hoy()));
+  if (error) { console.error(error); return; }
+  const dias = new Map();
+  (data || []).forEach(x => { if (!dias.has(x.perro_id)) dias.set(x.perro_id, new Set()); dias.get(x.perro_id).add(x.fecha); });
+  const activos = S.A.tutores.filter(t => t.user_id && !t.bloqueado).flatMap(t => t.perros);
+  const ok = activos.filter(p => (dias.get(p.id)?.size || 0) >= 5).length;
+  S.A.metrica = { ok, total: activos.length };
+  if (ruta().parts.length === 1) route();
+}
+function tarjetaMetrica() {
+  const m = S.A.metrica;
+  if (!m) { if (!S.A.metricaCargando) { S.A.metricaCargando = true; cargarMetrica(); } return '<div class="card"><p class="muted small">Calculando la constancia de la semana pasada…</p></div>'; }
+  const pct = m.total ? Math.round(m.ok / m.total * 100) : 0;
+  return `<div class="card forest"><p class="eyebrow">Constancia de la semana pasada</p>
+    <p style="font-family:Fraunces,serif;font-size:40px;font-weight:700" class="sand">${pct}%</p>
+    <p class="small">${m.ok} de ${m.total} perros con el diario lleno al menos 5 días. Así sabrás si las recompensas y los avisos están funcionando.</p></div>`;
+}
+
+/* ------------------------------------------------------------------ panel: Página */
+function vAdminPagina() {
+  if (!S.A.pag) S.A.pag = JSON.parse(JSON.stringify({ como: pub('como'), nancy: pub('nancy'), equipo: { personas: pub('equipo').personas || [] } }));
+  const g = S.A.pag, n = g.nancy;
+  shellAdmin('pagina', `<div style="display:flex;flex-direction:column;gap:16px;max-width:980px">
+    <div class="row wrapr" style="justify-content:space-between"><div><h1>Tu página de inicio</h1><p class="muted">Lo que ve cualquier persona antes de entrar. Los cambios se publican al guardar.</p></div>
+      <div class="row"><a class="btn ghost" href="${esc(location.origin + location.pathname)}" target="_blank" rel="noopener">Ver la portada</a><button data-a="pguardar">Guardar cambios</button></div></div>
+    <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Nuestra forma de trabajo</h2>
+      <div class="fields"><label class="f">Horas de sesión por semana (en la portada)<input type="number" step="0.5" min="0.5" max="40" data-pg="horas" value="${esc(g.como.horas)}"></label>
+      <label class="f">Frase principal<input data-pg="frase" value="${esc(g.como.frase)}"></label>
+      <label class="f span">Lo que esperamos del tutor (una línea por punto)<textarea data-pg="puntos" rows="4">${esc((g.como.puntos || []).join('\n'))}</textarea></label></div>
+      <p class="tiny muted">Las horas de cada tutor en particular se cambian en su ficha, en “Datos y código”.</p></section>
+    <section class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:10px">
+        <div class="nfoto sm">${n.foto ? `<img src="${esc(pubUrl(n.foto))}" alt="Tu foto">` : '<span class="muted small">Tu foto</span>'}</div>
+        <label class="btn dash sm">Subir foto<input type="file" accept="image/*" data-file="fotoNancy" hidden></label></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><h2>Quién te acompaña</h2>
+        <div class="fields"><label class="f">Nombre<input data-pg="nombre" value="${esc(n.nombre)}"></label><label class="f">Título o especialidad<input data-pg="titulo" value="${esc(n.titulo)}"></label></div>
+        <label class="f">Presentación (deja una línea en blanco entre párrafos)<textarea data-pg="resumen" rows="12">${esc(n.resumen)}</textarea></label></div></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div class="row" style="justify-content:space-between"><h2>Equipo y aliados</h2><button class="dash sm" data-a="pagregar">+ Agregar persona</button></div>
+      ${g.equipo.personas.map((x, i) => `<div class="card" style="background:var(--bg);display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px" data-persona="${i}">
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center">${x.foto ? `<img src="${esc(pubUrl(x.foto))}" alt="" class="av-g" style="width:72px;height:72px">` : '<span class="av-g" style="width:72px;height:72px"></span>'}
+          <label class="btn dash sm">Foto<input type="file" accept="image/*" data-file="fotoAliado" data-i="${i}" hidden></label></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div class="fields"><label class="f">Nombre<input data-pp="nombre" value="${esc(x.nombre)}"></label><label class="f">Rol<input data-pp="rol" value="${esc(x.rol)}" placeholder="Médica veterinaria"></label></div>
+          <label class="f">Resumen académico<textarea data-pp="resumen" rows="3">${esc(x.resumen)}</textarea></label>
+          <div class="row wrapr"><label class="row" style="font-weight:700;min-height:44px"><input type="checkbox" data-pp="verificado" ${x.verificado ? 'checked' : ''}> ${sello()}</label><span class="grow"></span><button class="ghost sm" data-a="pquitar" data-i="${i}">Quitar</button></div></div>
+      </div>`).join('') || '<p class="muted small">Si no agregas a nadie, esta sección no aparece en la portada.</p>'}
+      <p class="tiny muted">Con el sello marcado, el profesional aparece verificado en la portada y en el historial de los tutores que lo tengan como veterinario o educador (si escriben el nombre igual).</p></section>
+  </div>`);
+}
+function sincronizarPagina() {
+  const g = S.A.pag; if (!g || !app.querySelector('[data-pg]')) return;
+  const v = k => app.querySelector(`[data-pg="${k}"]`)?.value ?? '';
+  g.como = { horas: +v('horas') || 2, frase: v('frase').trim(), puntos: v('puntos').split('\n').map(x => x.trim()).filter(Boolean) };
+  Object.assign(g.nancy, { nombre: v('nombre').trim(), titulo: v('titulo').trim(), resumen: v('resumen').trim() });
+  g.equipo.personas = [...app.querySelectorAll('[data-persona]')].map((el, i) => {
+    const o = { ...g.equipo.personas[i] };
+    el.querySelectorAll('[data-pp]').forEach(f => { o[f.dataset.pp] = f.type === 'checkbox' ? f.checked : f.value.trim(); });
+    return o;
+  });
+}
+
+/* ------------------------------------------------------------------ panel: Seguimiento */
+function vAdminSeguimiento() {
+  if (!S.A.seg) S.A.seg = { escalera: JSON.parse(JSON.stringify(pub('escalera'))), retos: null };
+  const g = S.A.seg;
+  if (!g.retos && !g.cargando) { g.cargando = true; sb.from('retos').select('*').order('orden').then(({ data }) => { g.retos = (data || []).map(r => ({ ...r })); g.cargando = false; route(); }); }
+  const filas = S.A.tutores.map(t => {
+    const estado = t.bloqueado ? '<span class="pill" style="background:#7a3b2e">En pausa (6 meses sin uso)</span>' : t.estado === 'seguimiento' ? '<span class="pill sandp">En seguimiento</span>' : '<span class="pill">En programa</span>';
+    const acc = t.bloqueado ? `<button class="sm" data-a="sreactivar" data-id="${esc(t.id)}">Reactivar (pagó 10 Bs)</button>`
+      : t.estado === 'seguimiento' ? `<button class="sm" data-a="ssesion" data-id="${esc(t.id)}">Registrar sesión</button><button class="ghost sm" data-a="sprograma" data-id="${esc(t.id)}">Volver a programa</button>`
+      : `<button class="line sm" data-a="scerrar" data-id="${esc(t.id)}">Cerrar programa</button>`;
+    return `<tr><td><b>${esc(t.perros.map(p => p.nombre).join(', ') || 'Sin perro')}</b><br><span class="tiny muted">${esc(t.nombre)}</span></td><td>${estado}</td>
+      <td class="small">${t.fin_programa ? 'Cierre: ' + esc(fechaCorta(t.fin_programa)) + '<br>' : ''}${t.ultima_sesion ? 'Última sesión: ' + esc(fechaCorta(t.ultima_sesion)) + '<br>' : ''}<span class="tiny muted">Último uso: ${t.ultimo_acceso ? esc(fechaCorta(String(t.ultimo_acceso).slice(0, 10))) : '—'}</span></td>
+      <td><div class="row wrapr">${acc}</div></td></tr>`;
+  }).join('');
+  shellAdmin('seguimiento', `<div style="display:flex;flex-direction:column;gap:16px">
+    <div><h1>Seguimiento</h1><p class="muted">Cuando un tutor termina su programa, sigue usando el portal con retos y una escalera de beneficios para sesiones de refuerzo.</p></div>
+    <section class="card"><h2 style="margin-bottom:10px">Tutores</h2>
+      <div style="overflow-x:auto"><table class="d seg-t"><thead><tr><th>Perro y tutor</th><th>Etapa</th><th>Fechas</th><th>Acciones</th></tr></thead><tbody>${filas || '<tr><td colspan="4" class="muted">Todavía no hay tutores.</td></tr>'}</tbody></table></div>
+      <p class="tiny muted" style="margin-top:8px">“Registrar sesión” reinicia la escalera: vuelve a contar un mes después. Tras 6 meses sin ningún uso, el acceso se pausa solo; al reactivar, el tutor recupera todo su historial.</p></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div class="row wrapr" style="justify-content:space-between"><h2>Escalera de beneficios</h2><button data-a="esguardar">Guardar escalera</button></div>
+      <p class="small muted">Para una sesión de refuerzo por un problema específico. Un mes cuenta si todas sus semanas tienen el diario lleno al menos 5 días.</p>
+      <div class="niveles">${g.escalera.niveles.map((n, i) => `<div class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:8px" data-nivel="${i}">
+        <label class="f">Meses constantes<input type="number" min="1" max="24" data-nv="meses" value="${esc(n.meses)}"></label>
+        <label class="f">Beneficio<input data-nv="texto" value="${esc(n.texto)}"></label>
+        <label class="row tiny" style="font-weight:700"><input type="checkbox" data-nv="sin_fallas" ${n.sin_fallas ? 'checked' : ''}> Solo sin ningún mes fallado</label>
+        <button class="ghost sm" data-a="nquitar" data-i="${i}">Quitar</button></div>`).join('')}
+        <button class="dash" data-a="nagregar">+ Escalón</button></div>
+      <label class="f" style="max-width:360px">Si un mes no se cumple<select id="falla"><option value="baja" ${g.escalera.falla !== 'cero' ? 'selected' : ''}>Baja un escalón</option><option value="cero" ${g.escalera.falla === 'cero' ? 'selected' : ''}>Vuelve a empezar desde cero</option></select></label>
+    </section>
+    <section class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row wrapr" style="justify-content:space-between"><h2>Biblioteca de retos</h2><div class="row"><button class="dash sm" data-a="retagregar">+ Nuevo reto</button><button data-a="retguardar">Guardar retos</button></div></div>
+      <p class="small muted">Cada semana y cada mes el portal propone a cada tutor en seguimiento un reto que todavía no hizo.</p>
+      ${g.retos ? g.retos.map((r, i) => `<div class="card" style="background:var(--bg)" data-reto="${i}"><div class="fields">
+        <label class="f">Reto<input data-rt="titulo" value="${esc(r.titulo)}"></label>
+        <label class="f">Frecuencia<select data-rt="frecuencia"><option value="semanal" ${r.frecuencia === 'semanal' ? 'selected' : ''}>Semanal</option><option value="mensual" ${r.frecuencia === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
+        <label class="f span">Indicación<textarea data-rt="descripcion" rows="2">${esc(r.descripcion)}</textarea></label></div>
+        <div class="row" style="margin-top:6px"><label class="row tiny" style="font-weight:700"><input type="checkbox" data-rt="activo" ${r.activo !== false ? 'checked' : ''}> Activo</label><span class="grow"></span><button class="ghost sm" data-a="retquitar" data-i="${i}">Quitar</button></div></div>`).join('') : '<p class="muted small">Cargando…</p>'}
+    </section></div>`);
+}
+function sincronizarSeguimiento() {
+  const g = S.A.seg; if (!g) return;
+  if (app.querySelector('[data-nivel]')) g.escalera.niveles = [...app.querySelectorAll('[data-nivel]')].map(el => ({ meses: +el.querySelector('[data-nv=meses]').value || 1, texto: el.querySelector('[data-nv=texto]').value.trim(), sin_fallas: el.querySelector('[data-nv=sin_fallas]').checked }));
+  const f = app.querySelector('#falla'); if (f) g.escalera.falla = f.value;
+  if (g.retos && app.querySelector('[data-reto]')) g.retos = [...app.querySelectorAll('[data-reto]')].map((el, i) => ({ ...g.retos[i], titulo: el.querySelector('[data-rt=titulo]').value.trim(), frecuencia: el.querySelector('[data-rt=frecuencia]').value, descripcion: el.querySelector('[data-rt=descripcion]').value.trim(), activo: el.querySelector('[data-rt=activo]').checked }));
+}
+
+/* ------------------------------------------------------------------ panel: Tarjetas */
+function vAdminTarjetas() {
+  if (!S.A.tarj) { S.A.tarj = { lista: null }; sb.from('tarjetas').select('*').order('orden').then(({ data }) => { S.A.tarj.lista = (data || []).map(t => ({ ...t })); route(); }); }
+  const L = S.A.tarj.lista;
+  shellAdmin('tarjetas', `<div style="display:flex;flex-direction:column;gap:16px">
+    <div class="row wrapr" style="justify-content:space-between"><div><h1>Tarjetas de recompensa</h1><p class="muted">Información útil que el tutor desbloquea al cumplir la semana (o el mes, en seguimiento). A veces llega una de sorpresa al registrar.</p></div>
+      <div class="row"><button class="dash" data-a="tagregar">+ Nueva tarjeta</button><button data-a="tguardar">Guardar tarjetas</button></div></div>
+    ${L ? L.map((t, i) => `<div class="card" data-tarj="${i}" style="display:flex;flex-direction:column;gap:10px"><div class="fields">
+      <label class="f">Tipo<select data-tj="tipo">${Object.entries(TIPO_TARJETA).map(([k, l]) => `<option value="${k}" ${t.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f">Título<input data-tj="titulo" value="${esc(t.titulo)}"></label>
+      <label class="f span">Texto<textarea data-tj="texto" rows="3">${esc(t.texto)}</textarea></label>
+      <label class="f">Consejo para la semana<input data-tj="consejo" value="${esc(t.consejo)}"></label>
+      <label class="f">Solo para la raza (vacío = para todos)<input data-tj="raza" list="razas" value="${esc(t.raza)}"></label>
+      <label class="f span">Enlace (para cuentas a seguir)<input data-tj="enlace" type="url" value="${esc(t.enlace)}" placeholder="https://www.instagram.com/…"></label></div>
+      <div class="row"><label class="row tiny" style="font-weight:700"><input type="checkbox" data-tj="activa" ${t.activa !== false ? 'checked' : ''}> Activa</label><span class="grow"></span><button class="ghost sm" data-a="tquitar" data-i="${i}">Quitar</button></div></div>`).join('') + datalistRazas() : '<p class="muted">Cargando…</p>'}
+  </div>`);
+}
+function sincronizarTarjetas() {
+  const L = S.A.tarj?.lista; if (!L || !app.querySelector('[data-tarj]')) return;
+  S.A.tarj.lista = [...app.querySelectorAll('[data-tarj]')].map((el, i) => {
+    const o = { ...L[i] };
+    el.querySelectorAll('[data-tj]').forEach(f => { o[f.dataset.tj] = f.type === 'checkbox' ? f.checked : f.value.trim(); });
+    return o;
+  });
 }
 
 function codigoNuevo() {
@@ -622,7 +1187,7 @@ function vAdminNuevo() {
       <label class="f">Zona<select name="t_zona">${ZONAS.map(z => `<option value="${esc(z)}">${esc(z || '—')}</option>`).join('')}</select></label></div></div>
     <div class="card"><h3 style="margin-bottom:10px">Perro</h3><div class="fields">
       <label class="f">Nombre<input name="p_nombre" required></label><label class="f">Especie<select name="p_especie"><option>Perro</option><option>Gato</option></select></label>
-      <label class="f">Raza<input name="p_raza"></label><label class="f">Edad<input name="p_edad"></label>
+      <label class="f">Raza<input name="p_raza" list="razas" autocomplete="off" placeholder="Escribe unas letras: “Past”…"></label>${datalistRazas()}<label class="f">Edad<input name="p_edad"></label>
       <label class="f">Sexo<select name="p_sexo"><option value="">—</option><option>Macho</option><option>Hembra</option></select></label>
       <label class="f span">Motivo de consulta, en palabras del tutor<textarea name="motivo"></textarea></label></div></div>
     <div class="card"><h3 style="margin-bottom:10px">Lo que ya sé (opcional)</h3><div class="fields">
@@ -673,8 +1238,8 @@ async function vAdminTutor(id, tab, perroQ) {
 function iniciarBorradores() {
   const d = S.A.d;
   S.A.draft = {
-    rutina: d.rutina.map(r => ({ id: r.id, hora: hhmm(r.hora), titulo: r.titulo, duracion: r.duracion, indicacion: r.indicacion })),
-    ejercicios: d.ejercicios.map(e => ({ id: e.id, titulo: e.titulo, hora: hhmm(e.hora), dias: [...(e.dias || [])], pasos: e.pasos, consejo: e.consejo })),
+    rutina: d.rutina.map(r => ({ id: r.id, hora: hhmm(r.hora), titulo: r.titulo, duracion: r.duracion, indicacion: r.indicacion, tipo: r.tipo || '' })),
+    ejercicios: d.ejercicios.map(e => ({ id: e.id, titulo: e.titulo, hora: hhmm(e.hora), dias: [...(e.dias || [])], pasos: e.pasos, consejo: e.consejo, duracion_min: e.duracion_min ?? 10 })),
     objetivos: (d.plan?.objetivos || []).map(o => ({ ...o })),
     informe: d.informe ? { titulo: d.informe.titulo, secciones: (d.informe.secciones || []).map(s => ({ ...s })), foto: d.informe.foto, publicado: d.informe.publicado }
       : { titulo: 'Perfil etológico de ' + (S.A.perro?.nombre || ''), foto: '', publicado: false, secciones: ['Motivadores principales', 'Estilo de apego y vínculo con su tutor', 'Tipo social', 'Tendencias genéticas', 'Hacia dónde enfocamos su educación', 'Conclusiones'].map(titulo => ({ titulo, texto: '' })) }
@@ -689,10 +1254,10 @@ function leerFilas(sel, campos) {
 }
 function sincronizarRutina() {
   const dr = S.A.draft;
-  if (app.querySelector('[data-rrow]')) dr.rutina = leerFilas('[data-rrow]', ['hora', 'titulo', 'duracion', 'indicacion']);
+  if (app.querySelector('[data-rrow]')) dr.rutina = leerFilas('[data-rrow]', ['hora', 'titulo', 'tipo', 'duracion', 'indicacion']);
   if (app.querySelector('[data-erow]')) {
     const prev = new Map(dr.ejercicios.map(e => [e.id, e]));
-    dr.ejercicios = leerFilas('[data-erow]', ['hora', 'titulo', 'pasos', 'consejo']).map(e => ({ ...e, dias: prev.get(e.id)?.dias || [] }));
+    dr.ejercicios = leerFilas('[data-erow]', ['hora', 'titulo', 'pasos', 'consejo', 'duracion_min']).map(e => ({ ...e, dias: prev.get(e.id)?.dias || [] }));
   }
 }
 function aRutina() {
@@ -700,9 +1265,11 @@ function aRutina() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
     <div class="row wrapr" style="justify-content:space-between"><h2>Rutina diaria</h2>
       <div class="row"><select id="plantilla" aria-label="Plantilla" style="width:auto"><option value="">Agregar desde una plantilla…</option>${Object.keys(PLANTILLAS).map(k => `<option>${esc(k)}</option>`).join('')}</select><button class="ghost sm" data-a="rplantilla">Agregar</button></div></div>
-    <div class="erow tiny muted" style="font-weight:700"><span>Hora</span><span>Momento</span><span class="opt">Duración</span><span class="opt">Indicación para el tutor</span><span></span></div>
-    ${dr.rutina.map(r => `<div class="erow" data-rrow data-id="${esc(r.id)}">
+    <p class="tiny muted">El tipo y la duración arman el gráfico “Su día en 24 horas” que ve el tutor.</p>
+    <div class="erow e6 tiny muted" style="font-weight:700"><span>Hora</span><span>Momento</span><span class="opt">Tipo</span><span class="opt">Duración</span><span class="opt">Indicación para el tutor</span><span></span></div>
+    ${dr.rutina.map(r => `<div class="erow e6" data-rrow data-id="${esc(r.id)}">
       <input type="time" data-k="hora" value="${esc(r.hora)}" aria-label="Hora"><input data-k="titulo" value="${esc(r.titulo)}" aria-label="Momento">
+      <select class="opt" data-k="tipo" aria-label="Tipo">${TIPOS_MOMENTO.map(([v, l]) => `<option value="${v}" ${v === (r.tipo || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <input class="opt" data-k="duracion" value="${esc(r.duracion)}" aria-label="Duración"><input class="opt" data-k="indicacion" value="${esc(r.indicacion)}" aria-label="Indicación">
       <button class="x" data-a="rquitar" data-id="${esc(r.id)}" aria-label="Quitar momento">${ICO.x}</button></div>`).join('') || '<p class="muted small">Todavía no hay momentos.</p>'}
     <button class="dash" data-a="ragregar" style="align-self:flex-start">+ Agregar momento</button>
@@ -710,7 +1277,7 @@ function aRutina() {
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <h2>Ejercicios de la semana</h2><p class="small muted" style="margin-top:-6px">Elige qué días y a qué hora aparece cada uno en el “Hoy” del tutor.</p>
     ${dr.ejercicios.map(e => `<div class="card" style="background:var(--bg)" data-erow data-id="${esc(e.id)}">
-      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:700"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:120px"><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
+      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:700"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:120px"><label class="row tiny" style="gap:4px;white-space:nowrap"><input type="number" min="1" max="120" data-k="duracion_min" value="${esc(e.duracion_min ?? 10)}" aria-label="Minutos" style="width:70px">min</label><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
       <div class="row wrapr" style="margin:10px 0"><div class="days" role="group" aria-label="Días">${DIAS.map((l, i) => `<button class="${e.dias.includes(i) ? 'on' : ''}" data-a="edia" data-id="${esc(e.id)}" data-i="${i}" aria-pressed="${e.dias.includes(i)}" aria-label="${DIAS_L[i]}">${l}</button>`).join('')}</div><span class="tiny muted">${e.dias.length} veces por semana</span></div>
       <div class="fields"><label class="f">Pasos (uno por línea)<textarea data-k="pasos">${esc(e.pasos)}</textarea></label><label class="f">Tu consejo<textarea data-k="consejo">${esc(e.consejo)}</textarea></label></div>
     </div>`).join('') || '<p class="muted small">Todavía no hay ejercicios.</p>'}
@@ -747,11 +1314,12 @@ function leerObjetivos() {
 function aDiario() {
   const d = S.A.d, titulos = new Map(d.rutina.map(x => [x.id, x.titulo]).concat(d.ejercicios.map(x => [x.id, x.titulo])));
   const sem = semanas(d.diario);
-  let html = `<div class="grid3"><div class="stat"><b class="sand">${sem.racha}</b><span class="tiny">semanas constantes</span></div><div class="stat"><b>${sem.actual}</b><span class="tiny">días con diario esta semana</span></div><div class="stat"><b>${d.diario.filter(x => x.calificacion === 1 && lunes(x.fecha) === lunes(hoy())).length}</b><span class="tiny">“Le costó” esta semana</span></div></div>`;
+  let html = `<p class="small muted">Toca una reacción en cualquier registro: el tutor la ve en su “Hoy” y refuerza que siga anotando.</p><div class="grid3"><div class="stat"><b class="sand">${sem.racha}</b><span class="tiny">semanas constantes</span></div><div class="stat"><b>${sem.actual}</b><span class="tiny">días con diario esta semana</span></div><div class="stat"><b>${d.diario.filter(x => x.calificacion === 1 && lunes(x.fecha) === lunes(hoy())).length}</b><span class="tiny">“Le costó” esta semana</span></div></div>`;
   for (let i = 0; i < 14; i++) {
     const f = hoy(-i), del = d.diario.filter(x => x.fecha === f), total = itemsDelDia(d, f).length;
     html += `<div class="card"><div class="row" style="justify-content:space-between"><b style="text-transform:capitalize">${esc(fechaLarga(f))}</b><span class="pill">${del.filter(x => x.hecho).length} de ${total}</span></div>
-      ${del.length ? `<table class="d" style="margin-top:6px"><tbody>${del.sort((a, b) => (titulos.get(a.item_id) || '').localeCompare(titulos.get(b.item_id) || '')).map(x => `<tr><td>${x.hecho ? '✓' : '—'}</td><td><b>${esc(titulos.get(x.item_id) || '(momento eliminado)')}</b>${x.nota ? `<br><span class="hand" style="font-size:21px">${esc(x.nota)}</span>` : ''}</td><td class="sand" style="white-space:nowrap">${esc(CALIF[x.calificacion || 0])}</td></tr>`).join('')}</tbody></table>` : '<p class="tiny muted" style="margin-top:4px">Sin registros.</p>'}</div>`;
+      ${del.length ? `<table class="d" style="margin-top:6px"><tbody>${del.sort((a, b) => (titulos.get(a.item_id) || '').localeCompare(titulos.get(b.item_id) || '')).map(x => `<tr><td>${x.hecho ? '✓' : '—'}</td><td><b>${esc(titulos.get(x.item_id) || '(momento eliminado)')}</b>${x.nota ? `<br><span class="hand" style="font-size:21px">${esc(x.nota)}</span>` : ''}</td><td class="sand" style="white-space:nowrap">${esc(CALIF[x.calificacion || 0])}</td></tr>
+        ${x.hecho ? `<tr><td></td><td colspan="2"><div class="reacciones" role="group" aria-label="Tu reacción">${REACCIONES.map(r => `<button class="chip sm ${x.reaccion === r ? 'on' : ''}" data-a="reaccion" data-id="${esc(x.id)}" data-r="${esc(r)}" aria-pressed="${x.reaccion === r}">${esc(r)}</button>`).join('')}</div></td></tr>` : ''}`).join('')}</tbody></table>` : '<p class="tiny muted" style="margin-top:4px">Sin registros.</p>'}</div>`;
   }
   return html;
 }
@@ -794,7 +1362,10 @@ function sincronizarInforme() {
 }
 function aDatos(t, p) {
   return `${tarjetaCodigo(t, p?.nombre)}
-  <form data-f="atutor" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos del tutor</h2>${camposTutor(t, true)}<button style="align-self:flex-start">Guardar</button></form>
+  <form data-f="atutor" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos del tutor</h2>${camposTutor(t, true)}
+    <label class="f" style="max-width:320px">Horas de sesión por semana con este tutor<input name="horas_sesion" type="number" step="0.5" min="0.5" max="40" value="${esc(t.horas_sesion ?? 2)}"></label>
+    <p class="tiny muted">Etapa: ${t.estado === 'seguimiento' ? 'en seguimiento' : 'en programa'}${t.bloqueado ? ' · cuenta en pausa' : ''}. Se cambia en <a href="#/admin/seguimiento">Seguimiento</a>.</p>
+    <button style="align-self:flex-start">Guardar</button></form>
   ${p ? `<form data-f="aperro" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos de ${esc(p.nombre)}</h2>${camposPerro(p)}<button style="align-self:flex-start">Guardar</button></form>` : ''}
   <form data-f="aperronuevo" class="card row wrapr" style="align-items:flex-end"><label class="f grow">Agregar otro perro o gato<input name="nombre" placeholder="Nombre" required></label><button>Agregar</button></form>
   ${(t.contactos || []).length ? `<div class="card"><h2 style="margin-bottom:8px">Contactos del tutor</h2>${t.contactos.map(c => `<p>${esc(c.tipo)} · <b>${esc(c.nombre)}</b> ${esc(c.lugar || '')} ${c.telefono ? '· ' + esc(c.telefono) : ''}</p>`).join('')}</div>` : ''}
@@ -813,6 +1384,27 @@ const A = {
     toast('Te enviamos un correo para crear una contraseña nueva.');
   },
   sincodigo() { S.ui.sinCodigo = true; S.ui.cod = null; vCodigo(); },
+  bajar(el) { document.getElementById(el.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  cerrarnueva() { S.ui.nueva = null; route(); },
+  vertarjeta(el) { S.ui.ver = el.dataset.id && S.ui.ver !== el.dataset.id ? el.dataset.id : null; route(); },
+  retoabrir(el) { S.ui.retoAbierto = el.dataset.f; route(); },
+  async sueno(el) {
+    const p = perro(), x = suDia(S.d, p);
+    const v = Math.max(6, Math.min(22, x.sueno + +el.dataset.n));
+    const { data, error } = await sb.from('perros').update({ horas_sueno: v }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.perros[S.pi] = data; route();
+  },
+  vabrir() { S.ui.vedit = true; route(); },
+  vcerrar() { S.ui.vedit = false; route(); },
+  eabrir() { S.ui.eedit = true; route(); },
+  ecerrar() { S.ui.eedit = false; route(); },
+  async equitar2(el) {
+    const p = perro(), lista = (p.educadores || []).filter((_, i) => i !== +el.dataset.i);
+    const { data, error } = await sb.from('perros').update({ educadores: lista }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.perros[S.pi] = data; route();
+  },
   otrocodigo() { S.ui.sinCodigo = false; S.ui.cod = null; vCodigo(); },
   perro(el) { S.pi = +el.dataset.i; localStorage.setItem('tusky_perro', S.pi); S.ui.open = null; S.ui.contactos = null; S.d = null; cargarDatosPerro(perro().id, true).then(d => { S.d = d; route(); }); },
   abrir(el) { S.ui.open = S.ui.open === el.dataset.k ? null : el.dataset.k; route(); },
@@ -844,23 +1436,23 @@ const A = {
   cquitar(el) { S.ui.contactos = leerContactos(); S.ui.contactos.splice(+el.dataset.i, 1); route(); },
   async copiar(el) { try { await navigator.clipboard.writeText(el.dataset.txt); toast('Mensaje copiado'); } catch (e) { toast('No se pudo copiar; selecciónalo y cópialo a mano.', true); } },
   otronuevo() { S.A.nuevo = null; route(); },
-  ragregar() { sincronizarRutina(); S.A.draft.rutina.push({ id: uid(), hora: '15:00', titulo: '', duracion: '', indicacion: '' }); route(); },
+  ragregar() { sincronizarRutina(); S.A.draft.rutina.push({ id: uid(), hora: '15:00', titulo: '', tipo: '', duracion: '', indicacion: '' }); route(); },
   rquitar(el) { sincronizarRutina(); S.A.draft.rutina = S.A.draft.rutina.filter(r => r.id !== el.dataset.id); route(); },
   rplantilla() {
     const k = app.querySelector('#plantilla')?.value; if (!k) return;
     sincronizarRutina();
-    PLANTILLAS[k].forEach(([hora, titulo, duracion, indicacion]) => S.A.draft.rutina.push({ id: uid(), hora, titulo, duracion, indicacion }));
+    PLANTILLAS[k].forEach(([hora, titulo, duracion, indicacion]) => S.A.draft.rutina.push({ id: uid(), hora, titulo, duracion, indicacion, tipo: tipoAuto(titulo) }));
     S.A.draft.rutina.sort((a, b) => a.hora.localeCompare(b.hora)); route();
   },
-  eagregar() { sincronizarRutina(); S.A.draft.ejercicios.push({ id: uid(), titulo: '', hora: '18:00', dias: [0, 2, 4], pasos: '', consejo: '' }); route(); },
+  eagregar() { sincronizarRutina(); S.A.draft.ejercicios.push({ id: uid(), titulo: '', hora: '18:00', dias: [0, 2, 4], pasos: '', consejo: '', duracion_min: 10 }); route(); },
   equitar(el) { sincronizarRutina(); S.A.draft.ejercicios = S.A.draft.ejercicios.filter(e => e.id !== el.dataset.id); route(); },
   edia(el) { sincronizarRutina(); const e = S.A.draft.ejercicios.find(x => x.id === el.dataset.id), i = +el.dataset.i; e.dias = e.dias.includes(i) ? e.dias.filter(x => x !== i) : [...e.dias, i].sort(); route(); },
   async rguardar(el) {
     sincronizarRutina(); el.disabled = true;
     const pid = S.A.perroId, dr = S.A.draft, d = S.A.d;
     try {
-      const r = dr.rutina.filter(x => x.titulo.trim()).map(x => ({ id: x.id, perro_id: pid, hora: x.hora || '08:00', titulo: x.titulo.trim(), duracion: x.duracion.trim(), indicacion: x.indicacion.trim() }));
-      const e = dr.ejercicios.filter(x => x.titulo.trim()).map(x => ({ id: x.id, perro_id: pid, hora: x.hora || '10:00', titulo: x.titulo.trim(), dias: x.dias, pasos: x.pasos.trim(), consejo: x.consejo.trim() }));
+      const r = dr.rutina.filter(x => x.titulo.trim()).map(x => ({ id: x.id, perro_id: pid, hora: x.hora || '08:00', titulo: x.titulo.trim(), tipo: x.tipo || '', duracion: x.duracion.trim(), indicacion: x.indicacion.trim() }));
+      const e = dr.ejercicios.filter(x => x.titulo.trim()).map(x => ({ id: x.id, perro_id: pid, hora: x.hora || '10:00', titulo: x.titulo.trim(), dias: x.dias, pasos: x.pasos.trim(), consejo: x.consejo.trim(), duracion_min: Math.max(1, +x.duracion_min || 10) }));
       const rBorrar = d.rutina.map(x => x.id).filter(id => !r.some(x => x.id === id));
       const eBorrar = d.ejercicios.map(x => x.id).filter(id => !e.some(x => x.id === id));
       for (const q of [
@@ -883,6 +1475,67 @@ const A = {
     const { data, error } = await sb.from('informes').upsert({ perro_id: S.A.perroId, titulo: inf.titulo.trim(), secciones: inf.secciones.filter(s => s.titulo.trim() || s.texto.trim()), foto: inf.foto || '', publicado: inf.publicado, actualizado: new Date().toISOString() }).select().single();
     if (error) { el.disabled = false; return fallo(error); }
     S.A.d.informe = data; toast(inf.publicado ? 'Informe guardado y visible para el tutor' : 'Informe guardado como borrador'); route();
+  },
+  async reaccion(el) {
+    const x = S.A.d.diario.find(r => r.id === el.dataset.id); if (!x) return;
+    const nueva = x.reaccion === el.dataset.r ? '' : el.dataset.r;
+    const { error } = await sb.from('diario').update({ reaccion: nueva }).eq('id', x.id);
+    if (error) return fallo(error);
+    x.reaccion = nueva; toast(nueva ? 'El tutor verá tu reacción en su Hoy' : 'Reacción quitada'); route();
+  },
+  pagregar() { sincronizarPagina(); S.A.pag.equipo.personas.push({ nombre: '', rol: '', resumen: '', foto: '', verificado: true }); route(); },
+  pquitar(el) { sincronizarPagina(); S.A.pag.equipo.personas.splice(+el.dataset.i, 1); route(); },
+  async pguardar(el) {
+    sincronizarPagina(); el.disabled = true;
+    const g = S.A.pag;
+    const filas = [{ clave: 'como', valor: g.como }, { clave: 'nancy', valor: g.nancy }, { clave: 'equipo', valor: { personas: g.equipo.personas.filter(x => x.nombre) } }].map(f => ({ ...f, actualizado: new Date().toISOString() }));
+    const { error } = await sb.from('contenido').upsert(filas);
+    el.disabled = false;
+    if (error) return fallo(error);
+    await cargarPublico(true); S.A.pag = null; toast('Portada actualizada'); route();
+  },
+  async tutorCampos(id, cambios, msg) {
+    const { error } = await sb.from('tutores').update(cambios).eq('id', id);
+    if (error) return fallo(error);
+    await cargarTutores(); toast(msg); route();
+  },
+  scerrar(el) { return A.tutorCampos(el.dataset.id, { estado: 'seguimiento', fin_programa: hoy(), ultima_sesion: hoy() }, 'Programa cerrado: el tutor pasa a seguimiento'); },
+  ssesion(el) { return A.tutorCampos(el.dataset.id, { ultima_sesion: hoy() }, 'Sesión registrada: la escalera vuelve a contar en un mes'); },
+  sprograma(el) { return A.tutorCampos(el.dataset.id, { estado: 'programa' }, 'El tutor volvió a programa'); },
+  sreactivar(el) { return A.tutorCampos(el.dataset.id, { bloqueado: false, ultimo_acceso: new Date().toISOString() }, 'Cuenta reactivada'); },
+  nagregar() { sincronizarSeguimiento(); const n = S.A.seg.escalera.niveles; n.push({ meses: (n[n.length - 1]?.meses || 0) + 1, texto: '', sin_fallas: false }); route(); },
+  nquitar(el) { sincronizarSeguimiento(); S.A.seg.escalera.niveles.splice(+el.dataset.i, 1); route(); },
+  async esguardar(el) {
+    sincronizarSeguimiento(); el.disabled = true;
+    const e = S.A.seg.escalera; e.niveles = e.niveles.filter(n => n.texto).sort((a, b) => a.meses - b.meses);
+    const { error } = await sb.from('contenido').upsert({ clave: 'escalera', valor: e, actualizado: new Date().toISOString() });
+    el.disabled = false;
+    if (error) return fallo(error);
+    await cargarPublico(true); toast('Escalera guardada'); route();
+  },
+  retagregar() { sincronizarSeguimiento(); S.A.seg.retos.push({ id: uid(), titulo: '', descripcion: '', frecuencia: 'semanal', activo: true, orden: S.A.seg.retos.length + 1, nuevo: true }); route(); },
+  retquitar(el) { sincronizarSeguimiento(); const r = S.A.seg.retos.splice(+el.dataset.i, 1)[0]; if (r && !r.nuevo) (S.A.seg.borrarRetos ||= []).push(r.id); route(); },
+  async retguardar(el) {
+    sincronizarSeguimiento(); el.disabled = true;
+    try {
+      const filas = S.A.seg.retos.filter(r => r.titulo).map((r, i) => ({ id: r.id, titulo: r.titulo, descripcion: r.descripcion || '', frecuencia: r.frecuencia, activo: r.activo !== false, orden: i + 1 }));
+      if (filas.length) { const { error } = await sb.from('retos').upsert(filas); if (error) throw error; }
+      if (S.A.seg.borrarRetos?.length) { const { error } = await sb.from('retos').delete().in('id', S.A.seg.borrarRetos); if (error) throw error; }
+      S.A.seg.retos = null; S.A.seg.borrarRetos = []; toast('Retos guardados');
+    } catch (err) { fallo(err); }
+    route();
+  },
+  tagregar() { sincronizarTarjetas(); S.A.tarj.lista.unshift({ id: uid(), tipo: 'lectura', titulo: '', texto: '', consejo: '', raza: '', enlace: '', activa: true, nuevo: true }); route(); },
+  tquitar(el) { sincronizarTarjetas(); const t = S.A.tarj.lista.splice(+el.dataset.i, 1)[0]; if (t && !t.nuevo) (S.A.tarj.borrar ||= []).push(t.id); route(); },
+  async tguardar(el) {
+    sincronizarTarjetas(); el.disabled = true;
+    try {
+      const filas = S.A.tarj.lista.filter(t => t.titulo).map((t, i) => ({ id: t.id, tipo: t.tipo, titulo: t.titulo, texto: t.texto || '', consejo: t.consejo || '', raza: t.raza || '', enlace: t.enlace || '', activa: t.activa !== false, orden: i + 1 }));
+      if (filas.length) { const { error } = await sb.from('tarjetas').upsert(filas); if (error) throw error; }
+      if (S.A.tarj.borrar?.length) { const { error } = await sb.from('tarjetas').delete().in('id', S.A.tarj.borrar); if (error) throw error; }
+      S.A.tarj = null; toast('Tarjetas guardadas');
+    } catch (err) { fallo(err); }
+    route();
   },
   async tborrar() {
     if (!S.A.del) { S.A.del = true; return route(); }
@@ -944,6 +1597,32 @@ const F = {
       if (location.hash.includes('?')) location.hash = '#/historial'; else route();
     } catch (err) { b.disabled = false; fallo(err); }
   },
+  async vet(f) {
+    const p = perro(), antes = p.vet_actual || {};
+    const nuevo = Object.fromEntries(['nombre', 'lugar', 'telefono', 'desde'].map(c => [c, f[c].value.trim()]));
+    const { data, error } = await sb.from('perros').update({ vet_actual: nuevo }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.perros[S.pi] = data;
+    if (antes.nombre && antes.nombre !== nuevo.nombre && !(S.tutor.contactos || []).some(c => c.nombre === antes.nombre)) {
+      const contactos = [...(S.tutor.contactos || []), { tipo: 'Veterinario', nombre: antes.nombre, lugar: antes.lugar || '', telefono: antes.telefono || '' }];
+      const r = await sb.from('tutores').update({ contactos }).eq('id', S.tutor.id).select().single();
+      if (!r.error) S.tutor = r.data;
+    }
+    S.ui.vedit = false; toast('Veterinaria actual guardada'); route();
+  },
+  async educador(f) {
+    const p = perro(), lista = [...(p.educadores || []), { nombre: f.nombre.value.trim(), rol: f.rol.value, telefono: f.telefono.value.trim() }];
+    const { data, error } = await sb.from('perros').update({ educadores: lista }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.perros[S.pi] = data; S.ui.eedit = false; toast('Agregado'); route();
+  },
+  async reto(f) {
+    const fila = { perro_id: perro().id, reto_id: f.dataset.reto, periodo: f.dataset.periodo, nota: f.nota.value.trim() };
+    const { data, error } = await sb.from('retos_hechos').insert(fila).select().single();
+    if (error) return fallo(error);
+    S.d.hechos.push(data); S.ui.retoAbierto = null;
+    toast('¡Reto cumplido! Ganaste una insignia.'); route();
+  },
   async perro(f) {
     const p = perro(), campos = ['nombre', 'especie', 'raza', 'edad', 'sexo', 'esterilizado', 'peso', 'color', 'origen', 'llegada'];
     const cambios = Object.fromEntries(campos.map(c => [c, f[c].value.trim()]));
@@ -977,7 +1656,7 @@ const F = {
       const tareas = [sb.from('planes').insert({ perro_id: p.id, motivo: f.motivo.value.trim() })];
       const hist = [['clinico', f.h_clinico.value], ['conductual', f.h_conductual.value]].filter(([, v]) => v.trim()).map(([tipo, v]) => ({ perro_id: p.id, tipo, categoria: 'Antecedentes', detalle: v.trim(), autor: 'nancy' }));
       if (hist.length) tareas.push(sb.from('historial').insert(hist));
-      if (f.plantilla.value) tareas.push(sb.from('rutina').insert(PLANTILLAS[f.plantilla.value].map(([hora, titulo, duracion, indicacion]) => ({ perro_id: p.id, hora, titulo, duracion, indicacion }))));
+      if (f.plantilla.value) tareas.push(sb.from('rutina').insert(PLANTILLAS[f.plantilla.value].map(([hora, titulo, duracion, indicacion]) => ({ perro_id: p.id, hora, titulo, duracion, indicacion, tipo: tipoAuto(titulo) }))));
       for (const r of await Promise.all(tareas)) if (r.error) throw r.error;
       await cargarTutores();
       S.A.nuevo = { t, perro: p.nombre }; route();
@@ -1003,6 +1682,7 @@ const F = {
   },
   async atutor(f) {
     const cambios = Object.fromEntries(['nombre', 'telefono', 'correo', 'direccion', 'zona', 'hogar'].map(c => [c, f[c].value.trim()]));
+    cambios.horas_sesion = Math.max(0.5, +f.horas_sesion.value || 2);
     const { error } = await sb.from('tutores').update(cambios).eq('id', S.A.tutor);
     if (error) return fallo(error);
     await cargarTutores(); toast('Datos del tutor guardados'); route();
@@ -1031,6 +1711,16 @@ const FILES = {
     if (p.foto) sb.storage.from('fotos').remove([p.foto]);
     S.perros[S.pi] = data; toast('Foto actualizada'); route();
   },
+  async fotoNancy(file) {
+    sincronizarPagina();
+    S.A.pag.nancy.foto = await subirPublica('nancy', file, 900);
+    toast('Foto lista. Recuerda guardar los cambios.'); route();
+  },
+  async fotoAliado(file, el) {
+    sincronizarPagina();
+    S.A.pag.equipo.personas[+el.dataset.i].foto = await subirPublica('aliados', file, 600);
+    toast('Foto lista. Recuerda guardar los cambios.'); route();
+  },
   async fotoInforme(file) {
     sincronizarInforme();
     S.A.draft.informe.foto = await subirFoto(S.A.tutor, file, 1200);
@@ -1055,7 +1745,7 @@ app.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.file && el.files?.[0] && FILES[el.dataset.file]) {
     toast('Subiendo foto…');
-    Promise.resolve(FILES[el.dataset.file](el.files[0])).catch(err => fallo(err, 'No se pudo subir la foto.'));
+    Promise.resolve(FILES[el.dataset.file](el.files[0], el)).catch(err => fallo(err, 'No se pudo subir la foto.'));
   }
 });
 app.addEventListener('input', e => {
