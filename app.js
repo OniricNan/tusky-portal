@@ -216,7 +216,7 @@ function vSplash() {
     <span class="blob" style="width:300px;height:260px;left:-140px;bottom:120px;background:var(--card2);opacity:.7"></span>
     <img src="assets/logo-placa.png" alt="Tusky" class="placa">
     <p class="eyebrow" style="font-size:15px">Etología aplicada y educación para tutores</p>
-    <p class="hand" style="font-size:22px">Entender a tu perro es el primer paso.</p>
+    <p class="hand" style="font-size:28px">Entender a tu perro es el primer paso.</p>
     <div style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;margin-top:24px">
       <a class="btn" href="#/codigo">Tengo un código</a>
       <a class="btn ghost" href="#/entrar">Ya tengo cuenta: entrar</a>
@@ -248,7 +248,7 @@ function vCodigo() {
     <h1>${S.ui.sinCodigo ? 'Crear cuenta' : 'Conecta tu perfil'}</h1>
     ${!paso2 ? `<p class="muted">Escribe el código que Nancy te mandó por WhatsApp.</p>
     <form data-f="vercodigo" class="row">
-      <label class="f grow">Código<input name="codigo" placeholder="TSK-4F7K" autocomplete="off" required style="text-transform:uppercase;font-weight:800;letter-spacing:2px;text-align:center;font-size:20px"></label>
+      <label class="f grow">Código<input name="codigo" placeholder="TSK-4F7K" autocomplete="off" required style="text-transform:uppercase;font-weight:700;letter-spacing:2px;text-align:center;font-size:20px"></label>
       <button style="align-self:flex-end">Buscar</button>
     </form>
     <p class="hand muted" style="text-align:center;margin-top:10px">¿No tienes código? Escríbeme al 62370609</p>
@@ -276,7 +276,7 @@ function vConectar() {
   <div class="wrap">
     <p class="muted">Tu cuenta todavía no está conectada a la ficha de tu perro. Escribe el código que te mandó Nancy por WhatsApp.</p>
     <form data-f="reclamar" class="row">
-      <label class="f grow">Código<input name="codigo" placeholder="TSK-4F7K" autocomplete="off" required style="text-transform:uppercase;font-weight:800;letter-spacing:2px;text-align:center;font-size:20px"></label>
+      <label class="f grow">Código<input name="codigo" placeholder="TSK-4F7K" autocomplete="off" required style="text-transform:uppercase;font-weight:700;letter-spacing:2px;text-align:center;font-size:20px"></label>
       <button style="align-self:flex-end">Conectar</button>
     </form>
     <a class="btn ghost" href="${esc(waLink(C.whatsappNancy, 'Hola Nancy, necesito mi código para el portal de Tusky.'))}" target="_blank" rel="noopener">Pedirle el código a Nancy</a>
@@ -406,7 +406,7 @@ function vHoy() {
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Tu día con ${esc(p.nombre)}</h2><span class="tiny muted">Rutina de Nancy</span></div>
     ${items.length ? filas : `<div class="msg">Nancy todavía está armando la rutina de ${esc(p.nombre)}. Mientras tanto, completa su perfil y su historial.</div>`}
     <a href="#/historial?nuevo" class="card forest row" style="text-decoration:none;color:var(--cream)"><span class="av" style="background:var(--sand)">+</span><span class="grow"><b style="display:block">¿Pasó algo fuera de la rutina?</b><span class="tiny muted">Anótalo en el historial</span></span></a>
-    ${nota ? `<div style="border-left:4px solid var(--sand);padding:4px 0 4px 14px"><p class="tiny muted" style="font-weight:800">Nota de Nancy · ${esc(fechaCorta(nota.fecha))}</p><p class="hand" style="margin-top:4px">${esc(nota.texto)}</p></div>` : ''}
+    ${nota ? `<div style="border-left:4px solid var(--sand);padding:4px 0 4px 14px"><p class="tiny muted" style="font-weight:700">Nota de Nancy · ${esc(fechaCorta(nota.fecha))}</p><p class="hand" style="margin-top:4px">${esc(nota.texto)}</p></div>` : ''}
   </div>`);
 }
 
@@ -433,7 +433,7 @@ function vProgreso() {
   <div class="wrap">
     ${selectorPerros()}
     <div class="card">
-      <div class="row" style="align-items:baseline;gap:8px"><b style="font-family:Fraunces,serif;font-size:34px;color:var(--sand)">${sem.racha}</b><span style="font-weight:800">${sem.racha === 1 ? 'semana constante' : 'semanas constantes'}</span></div>
+      <div class="row" style="align-items:baseline;gap:8px"><b style="font-family:Fraunces,serif;font-size:34px;color:var(--sand)">${sem.racha}</b><span style="font-weight:700">${sem.racha === 1 ? 'semana constante' : 'semanas constantes'}</span></div>
       <div class="dots" style="margin:12px 0 10px" aria-label="Últimas 8 semanas">${sem.lista.map((s, i) => `<span class="${s.dias >= 5 ? 'on' : ''} ${i === 7 && s.dias < 5 ? 'cur' : ''}" title="${s.dias} días"></span>`).join('')}</div>
       <p class="small muted">Una semana cuenta si llenas el diario 5 de 7 días. Esta semana vas ${sem.actual} de 5.</p>
     </div>
@@ -450,8 +450,8 @@ function vProgreso() {
 function listaHistorial(items, puedeBorrar) {
   if (!items.length) return '<p class="muted">Todavía no hay entradas.</p>';
   return items.map(e => `<div class="tl"><span class="dot"></span><div class="card" style="margin-bottom:10px;padding:12px 14px">
-    <div class="row" style="justify-content:space-between;align-items:baseline"><span class="tiny muted" style="font-weight:800">${esc(fechaCorta(e.fecha))}</span><span class="pill" style="background:var(--card2)">${esc(e.categoria || (e.tipo === 'clinico' ? 'Clínico' : 'Conductual'))}</span></div>
-    ${e.intensidad ? `<p class="tiny sand" style="margin-top:4px;font-weight:800">Intensidad: ${esc(e.intensidad)}</p>` : ''}
+    <div class="row" style="justify-content:space-between;align-items:baseline"><span class="tiny muted" style="font-weight:700">${esc(fechaCorta(e.fecha))}</span><span class="pill" style="background:var(--card2)">${esc(e.categoria || (e.tipo === 'clinico' ? 'Clínico' : 'Conductual'))}</span></div>
+    ${e.intensidad ? `<p class="tiny sand" style="margin-top:4px;font-weight:700">Intensidad: ${esc(e.intensidad)}</p>` : ''}
     <p style="margin-top:4px;white-space:pre-line">${esc(e.detalle)}</p>
     ${e.profesional ? `<p class="tiny muted" style="margin-top:4px">Con: ${esc(e.profesional)}</p>` : ''}
     ${fotoTag(e.foto, 'Foto adjunta', 'thumb')}
@@ -700,7 +700,7 @@ function aRutina() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
     <div class="row wrapr" style="justify-content:space-between"><h2>Rutina diaria</h2>
       <div class="row"><select id="plantilla" aria-label="Plantilla" style="width:auto"><option value="">Agregar desde una plantilla…</option>${Object.keys(PLANTILLAS).map(k => `<option>${esc(k)}</option>`).join('')}</select><button class="ghost sm" data-a="rplantilla">Agregar</button></div></div>
-    <div class="erow tiny muted" style="font-weight:800"><span>Hora</span><span>Momento</span><span class="opt">Duración</span><span class="opt">Indicación para el tutor</span><span></span></div>
+    <div class="erow tiny muted" style="font-weight:700"><span>Hora</span><span>Momento</span><span class="opt">Duración</span><span class="opt">Indicación para el tutor</span><span></span></div>
     ${dr.rutina.map(r => `<div class="erow" data-rrow data-id="${esc(r.id)}">
       <input type="time" data-k="hora" value="${esc(r.hora)}" aria-label="Hora"><input data-k="titulo" value="${esc(r.titulo)}" aria-label="Momento">
       <input class="opt" data-k="duracion" value="${esc(r.duracion)}" aria-label="Duración"><input class="opt" data-k="indicacion" value="${esc(r.indicacion)}" aria-label="Indicación">
@@ -710,7 +710,7 @@ function aRutina() {
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <h2>Ejercicios de la semana</h2><p class="small muted" style="margin-top:-6px">Elige qué días y a qué hora aparece cada uno en el “Hoy” del tutor.</p>
     ${dr.ejercicios.map(e => `<div class="card" style="background:var(--bg)" data-erow data-id="${esc(e.id)}">
-      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:800"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:120px"><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
+      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:700"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:120px"><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
       <div class="row wrapr" style="margin:10px 0"><div class="days" role="group" aria-label="Días">${DIAS.map((l, i) => `<button class="${e.dias.includes(i) ? 'on' : ''}" data-a="edia" data-id="${esc(e.id)}" data-i="${i}" aria-pressed="${e.dias.includes(i)}" aria-label="${DIAS_L[i]}">${l}</button>`).join('')}</div><span class="tiny muted">${e.dias.length} veces por semana</span></div>
       <div class="fields"><label class="f">Pasos (uno por línea)<textarea data-k="pasos">${esc(e.pasos)}</textarea></label><label class="f">Tu consejo<textarea data-k="consejo">${esc(e.consejo)}</textarea></label></div>
     </div>`).join('') || '<p class="muted small">Todavía no hay ejercicios.</p>'}
@@ -732,7 +732,7 @@ function aPlan() {
       <label class="f span">Tarea de esta semana<textarea name="tarea">${esc(pl.tarea || '')}</textarea></label>
     </div>
     <h3>Objetivos y avance</h3>
-    ${dr.objetivos.map((o, i) => `<div class="row" data-obj="${i}"><input data-k="texto" value="${esc(o.texto)}" aria-label="Objetivo"><input type="range" min="0" max="100" step="5" data-k="progreso" value="${+o.progreso || 0}" aria-label="Avance" style="width:140px" data-a2="rango"><output style="width:48px;text-align:right;font-weight:800">${+o.progreso || 0}%</output><button type="button" class="x" data-a="oquitar" data-i="${i}" aria-label="Quitar objetivo">${ICO.x}</button></div>`).join('')}
+    ${dr.objetivos.map((o, i) => `<div class="row" data-obj="${i}"><input data-k="texto" value="${esc(o.texto)}" aria-label="Objetivo"><input type="range" min="0" max="100" step="5" data-k="progreso" value="${+o.progreso || 0}" aria-label="Avance" style="width:140px" data-a2="rango"><output style="width:48px;text-align:right;font-weight:700">${+o.progreso || 0}%</output><button type="button" class="x" data-a="oquitar" data-i="${i}" aria-label="Quitar objetivo">${ICO.x}</button></div>`).join('')}
     <button type="button" class="dash" data-a="oagregar" style="align-self:flex-start">+ Objetivo</button>
     <button style="align-self:flex-start">Guardar plan</button>
   </form>
@@ -751,7 +751,7 @@ function aDiario() {
   for (let i = 0; i < 14; i++) {
     const f = hoy(-i), del = d.diario.filter(x => x.fecha === f), total = itemsDelDia(d, f).length;
     html += `<div class="card"><div class="row" style="justify-content:space-between"><b style="text-transform:capitalize">${esc(fechaLarga(f))}</b><span class="pill">${del.filter(x => x.hecho).length} de ${total}</span></div>
-      ${del.length ? `<table class="d" style="margin-top:6px"><tbody>${del.sort((a, b) => (titulos.get(a.item_id) || '').localeCompare(titulos.get(b.item_id) || '')).map(x => `<tr><td>${x.hecho ? '✓' : '—'}</td><td><b>${esc(titulos.get(x.item_id) || '(momento eliminado)')}</b>${x.nota ? `<br><span class="hand" style="font-size:16px">${esc(x.nota)}</span>` : ''}</td><td class="sand" style="white-space:nowrap">${esc(CALIF[x.calificacion || 0])}</td></tr>`).join('')}</tbody></table>` : '<p class="tiny muted" style="margin-top:4px">Sin registros.</p>'}</div>`;
+      ${del.length ? `<table class="d" style="margin-top:6px"><tbody>${del.sort((a, b) => (titulos.get(a.item_id) || '').localeCompare(titulos.get(b.item_id) || '')).map(x => `<tr><td>${x.hecho ? '✓' : '—'}</td><td><b>${esc(titulos.get(x.item_id) || '(momento eliminado)')}</b>${x.nota ? `<br><span class="hand" style="font-size:21px">${esc(x.nota)}</span>` : ''}</td><td class="sand" style="white-space:nowrap">${esc(CALIF[x.calificacion || 0])}</td></tr>`).join('')}</tbody></table>` : '<p class="tiny muted" style="margin-top:4px">Sin registros.</p>'}</div>`;
   }
   return html;
 }
@@ -775,7 +775,7 @@ function aInforme(p) {
     <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:12px">
       <div class="placa-sm">${fotoTag(inf.foto || p.foto, 'Foto de ' + p.nombre) || 'Foto principal'}</div>
       <label class="btn dash sm">Cambiar foto<input type="file" accept="image/*" data-file="fotoInforme" hidden></label>
-      <label class="row" style="font-weight:800;min-height:44px"><input type="checkbox" id="publicado" ${inf.publicado ? 'checked' : ''}> Visible para el tutor</label>
+      <label class="row" style="font-weight:700;min-height:44px"><input type="checkbox" id="publicado" ${inf.publicado ? 'checked' : ''}> Visible para el tutor</label>
       <p class="tiny muted" style="text-align:center">${inf.publicado ? 'Publicado: el tutor ya puede leerlo.' : 'Borrador: solo tú lo ves.'}</p>
       <button class="ghost full" data-a="ipreview">Ver cómo lo lee el tutor</button>
     </div>
