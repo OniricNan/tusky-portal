@@ -258,6 +258,16 @@ revoke all on function public.reclamar_codigo(text) from public;
 grant execute on function public.ver_codigo(text) to anon, authenticated;
 grant execute on function public.reclamar_codigo(text) to authenticated;
 
+-- Los proyectos nuevos de Supabase no dan acceso a las tablas por defecto.
+-- Se lo damos a los usuarios con sesión; las políticas RLS de arriba siguen
+-- decidiendo qué filas ve cada uno.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.admins, public.tutores, public.perros, public.rutina, public.ejercicios,
+  public.diario, public.historial, public.planes, public.notas, public.informes
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- ---------------------------------------------------------------------
 -- Fotos (privadas). Cada archivo va en una carpeta con el id del tutor.
 -- ---------------------------------------------------------------------
