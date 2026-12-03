@@ -635,6 +635,18 @@ function revisarAlEntrar() {
   S.ui.revisado = true;
   revisarPremios(null, false).then(() => { if (S.ui.nueva) route(); }).catch(console.error);
 }
+/* Texto largo de Nancy: respeta saltos de línea; varias líneas → pasos. */
+function textoNancy(t) {
+  const lineas = String(t || '').split('\n').map(x => x.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(Boolean);
+  if (lineas.length <= 1) return `<p>${esc(lineas[0] || '')}</p>`;
+  return `<ol class="pasos-n">${lineas.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+}
+const vistoInforme = id => localStorage.getItem('tusky_inf_' + id) || '';
+function tarjetaInforme(p, inf, d) {
+  if (!inf) return '';
+  const nuevo = String(inf.actualizado || '') > vistoInforme(p.id);
+  return `<a href="#/informe" class="card sandc row informe-link"><span class="grow"><span class="tiny" style="font-weight:700">${nuevo ? '<span class="nuevo">Nuevo</span> ' : ''}Escrito por Nancy para ti</span><b style="display:block;font-family:Fraunces,serif;font-size:19px;margin-top:2px">${esc(inf.titulo || 'Perfil etológico de ' + p.nombre)}</b><span class="small">Qué lo motiva, cómo es su vínculo contigo y hacia dónde va su educación</span></span><span class="flecha" aria-hidden="true">→</span></a>`;
+}
 function vHoy() {
   const p = perro();
   if (!p) return shellTutor('hoy', sinPerro());
@@ -661,13 +673,14 @@ function vHoy() {
           ${it.tipo === 'ejercicio' ? `<span class="tag">Ejercicio · ${semHechas} de ${it.metas} esta semana</span>` : ''}
           <b>${esc(it.t)}</b>
           <span class="tiny muted">${esc([ahora === it ? 'Ahora' : '', it.sub, r?.calificacion ? CALIF[r.calificacion] : ''].filter(Boolean).join(' · '))}</span>
+          ${it.tip && !abierto ? `<span class="prev"><b class="sand">Indicación de Nancy:</b> ${esc(it.tip.replace(/\s*\n\s*/g, ' · '))}</span>` : ''}
           ${r?.reaccion ? `<span class="reac">Nancy: ${esc(r.reaccion)}</span>` : ''}
         </button>
         <button class="check ${hecho ? 'on' : ''}" data-a="tog" data-k="${esc(k)}" aria-pressed="${hecho}" aria-label="${hecho ? 'Desmarcar' : 'Marcar como hecho'}: ${esc(it.t)}">${ICO.check}</button>
       </div>
       ${abierto ? `<div class="det">
-        ${it.tip ? `<p class="small"><b class="sand">Nancy:</b> ${esc(it.tip)}</p>` : ''}
-        ${it.pasos ? `<ol class="small" style="margin:0;padding-left:20px">${it.pasos.split('\n').filter(Boolean).map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+        ${it.pasos ? `<div class="indic"><p class="eyebrow">Paso a paso</p>${textoNancy(it.pasos)}</div>` : ''}
+        ${it.tip ? `<div class="indic"><p class="eyebrow">${it.tipo === 'ejercicio' ? 'Consejo de Nancy' : 'Indicación de Nancy'}</p>${textoNancy(it.tip)}</div>` : ''}
         <div class="rates" role="group" aria-label="¿Cómo le fue?">${[1, 2, 3].map(n => `<button class="${cal === n ? 'on' : ''}" data-a="rate" data-k="${esc(k)}" data-n="${n}" aria-pressed="${cal === n}">${CALIF[n]}</button>`).join('')}</div>
         <label class="f">Nota (opcional)<textarea id="nota-${esc(k)}" placeholder="Algo que quieras contarle a Nancy">${esc(r?.nota || '')}</textarea></label>
         <button data-a="listo" data-k="${esc(k)}">Listo</button>
@@ -686,12 +699,15 @@ function vHoy() {
         <p class="muted" style="margin:2px 0 8px"><b class="sand" style="font-size:17px">${hechos} de ${items.length}</b> hechos ${S.ui.dia ? 'ayer' : 'hoy'}</p>
         <span class="pill">${ICO.flame}${sem.racha} ${sem.racha === 1 ? 'semana constante' : 'semanas constantes'}</span></div>
     </div>
+    ${nota && nota.fecha >= addDays(hoy(), -21) ? `<div class="nota-n"><p class="tiny" style="font-weight:700;color:var(--sand)">Nota de Nancy · ${esc(fechaCorta(nota.fecha))}</p><p class="hand">${esc(nota.texto)}</p></div>` : ''}
+    ${d.informe && String(d.informe.actualizado || '') > vistoInforme(p.id) ? tarjetaInforme(p, d.informe) : ''}
     ${avisoHoy(p, d, items, reg)}
     <div class="seg"><button class="${S.ui.dia === -1 ? 'on' : ''}" data-a="dia" data-n="-1">Ayer</button><button class="${S.ui.dia === 0 ? 'on' : ''}" data-a="dia" data-n="0">Hoy</button></div>
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Tu día con ${esc(p.nombre)}</h2><span class="tiny muted">Rutina de Nancy</span></div>
     ${items.length ? filas : `<div class="msg">Nancy todavía está armando la rutina de ${esc(p.nombre)}. Mientras tanto, completa su perfil y su historial.</div>`}
     <a href="#/historial?nuevo" class="card forest row" style="text-decoration:none;color:var(--cream)"><span class="av" style="background:var(--sand)">+</span><span class="grow"><b style="display:block">¿Pasó algo fuera de la rutina?</b><span class="tiny muted">Anótalo en el historial</span></span></a>
-    ${nota ? `<div style="border-left:4px solid var(--sand);padding:4px 0 4px 14px"><p class="tiny muted" style="font-weight:700">Nota de Nancy · ${esc(fechaCorta(nota.fecha))}</p><p class="hand" style="margin-top:4px">${esc(nota.texto)}</p></div>` : ''}
+    ${d.informe && !(String(d.informe.actualizado || '') > vistoInforme(p.id)) ? tarjetaInforme(p, d.informe) : ''}
+    ${nota && nota.fecha < addDays(hoy(), -21) ? `<div class="nota-n"><p class="tiny" style="font-weight:700;color:var(--sand)">Última nota de Nancy · ${esc(fechaCorta(nota.fecha))}</p><p class="hand">${esc(nota.texto)}</p></div>` : ''}
   </div>`);
 }
 
@@ -956,7 +972,7 @@ function vPerfil() {
   </div>
   <div class="wrap">
     ${selectorPerros()}
-    ${inf ? `<a href="#/informe" class="card sandc row" style="text-decoration:none"><span class="grow"><b style="display:block;font-family:Fraunces,serif;font-size:18px">${esc(inf.titulo || 'Perfil etológico')}</b><span class="small">El informe de Nancy: motivadores, vínculo y hacia dónde va su educación</span></span><span aria-hidden="true">→</span></a>` : ''}
+    ${inf ? tarjetaInforme(p, inf) : `<div class="card informe-link" style="border:1.5px dashed var(--sand)"><p class="tiny sand" style="font-weight:700">Perfil etológico</p><b style="display:block;font-family:Fraunces,serif;font-size:18px;margin-top:2px">Nancy está preparando el perfil de ${esc(p.nombre)}</b><p class="small muted" style="margin-top:4px">Cuando esté listo aparecerá aquí y en “Hoy”: qué lo motiva, cómo es su vínculo contigo y hacia dónde va su educación.</p></div>`}
     <form data-f="perro" class="card" style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:20px">Datos de ${esc(p.nombre)}</h2>${camposPerro(p)}<button>Guardar datos</button></form>
     <form data-f="contactos" class="card"><h2 style="font-size:20px;margin-bottom:4px">Veterinarios y profesionales</h2><p class="small muted" style="margin-bottom:12px">A quién acudes. Si hace falta, Nancy se coordina con ellos.</p>
       ${editorContactos(S.ui.contactos)}
@@ -970,18 +986,21 @@ function vPerfil() {
 
 function htmlInforme(inf, p) {
   const secs = inf.secciones || [];
-  return `<div class="placa-sm">${fotoTag(inf.foto || p.foto, 'Foto de ' + p.nombre) || 'Foto'}</div>
+  const foto = inf.foto || p.foto;
+  return `${foto ? `<div class="placa-sm">${fotoTag(foto, 'Foto de ' + p.nombre)}</div>` : ''}
   <div style="text-align:center"><h1 style="font-size:30px">${esc(inf.titulo || 'Perfil etológico de ' + p.nombre)}</h1>
   <p class="small muted" style="margin-top:6px">Por Nancy Cárdenas, etóloga · ${esc(fechaCorta(String(inf.actualizado || hoy()).slice(0, 10)))}</p></div>
+  ${secs.length > 2 ? `<nav class="indice" aria-label="Secciones del informe">${secs.map((s, i) => `<a href="#" data-a="bajar" data-to="sec-${i}">${esc(s.titulo)}</a>`).join('')}</nav>` : ''}
   <article class="informe" style="display:flex;flex-direction:column;gap:18px">
     ${secs.map((s, i) => i === secs.length - 1 && secs.length > 1
-      ? `<section class="card sandc"><h2 style="font-size:20px;margin-bottom:6px">${esc(s.titulo)}</h2><p>${esc(s.texto)}</p><p class="hand" style="margin-top:10px">Entender a ${esc(p.nombre)} es el primer paso.</p></section>`
-      : `<section><h2 style="font-size:20px;margin-bottom:6px;color:var(--sand)">${esc(s.titulo)}</h2><p>${esc(s.texto)}</p></section>`).join('')}
+      ? `<section id="sec-${i}" class="card sandc"><h2 style="font-size:20px;margin-bottom:6px">${esc(s.titulo)}</h2>${parrafos(s.texto)}<p class="hand" style="margin-top:10px">Entender a ${esc(p.nombre)} es el primer paso.</p></section>`
+      : `<section id="sec-${i}"><h2 style="font-size:20px;margin-bottom:6px;color:var(--sand)">${esc(s.titulo)}</h2>${parrafos(s.texto)}</section>`).join('')}
   </article>`;
 }
 function vInforme() {
   const p = perro(), inf = S.d?.informe;
   if (!p || !inf) return ir('#/perfil');
+  try { localStorage.setItem('tusky_inf_' + p.id, String(inf.actualizado || '')); } catch (e) {}
   shellTutor('perfil', `<div class="top"><a href="#/perfil" class="btn ghost sm" style="border:0">← ${esc(p.nombre)}</a><span class="grow"></span><img src="assets/logo-verde.png" alt="Tusky"></div>
   <div class="wrap">${htmlInforme(inf, p)}
   <a class="btn line" href="${esc(waLink(C.whatsappNancy, 'Hola Nancy, tengo una duda sobre el informe de ' + p.nombre + '.'))}" target="_blank" rel="noopener">¿Dudas sobre el informe? Escríbeme</a></div>`);
@@ -1270,7 +1289,7 @@ function aRutina() {
     ${dr.rutina.map(r => `<div class="erow e6" data-rrow data-id="${esc(r.id)}">
       <input type="time" data-k="hora" value="${esc(r.hora)}" aria-label="Hora"><input data-k="titulo" value="${esc(r.titulo)}" aria-label="Momento">
       <select class="opt" data-k="tipo" aria-label="Tipo">${TIPOS_MOMENTO.map(([v, l]) => `<option value="${v}" ${v === (r.tipo || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <input class="opt" data-k="duracion" value="${esc(r.duracion)}" aria-label="Duración"><input class="opt" data-k="indicacion" value="${esc(r.indicacion)}" aria-label="Indicación">
+      <input class="opt" data-k="duracion" value="${esc(r.duracion)}" aria-label="Duración"><textarea class="opt" data-k="indicacion" rows="2" aria-label="Indicación para el tutor" placeholder="Una idea por línea">${esc(r.indicacion)}</textarea>
       <button class="x" data-a="rquitar" data-id="${esc(r.id)}" aria-label="Quitar momento">${ICO.x}</button></div>`).join('') || '<p class="muted small">Todavía no hay momentos.</p>'}
     <button class="dash" data-a="ragregar" style="align-self:flex-start">+ Agregar momento</button>
   </div>

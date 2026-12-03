@@ -244,7 +244,27 @@ table.d td,table.d th{padding:8px 6px;border-bottom:1px solid var(--line);text-a
 .reacciones{display:flex;flex-wrap:wrap;gap:6px}
 .chip.sm{min-height:34px;padding:4px 10px;font-size:13px}
 .niveles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:start}
-.erow.e6{grid-template-columns:96px minmax(0,1fr) 130px 100px minmax(0,1.4fr) 44px}
+.erow.e6{grid-template-columns:128px minmax(0,1fr) 130px 100px minmax(0,1.4fr) 44px}
 table.seg-t td{vertical-align:middle}
 @media(max-width:640px){.erow.e6{grid-template-columns:84px minmax(0,1fr) 44px}}
 @media(prefers-reduced-motion:reduce){.celebra{animation:none}}
+
+/* ---------- v2.1: lectura más fácil para el tutor ---------- */
+.item .open .prev{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.4;color:var(--soft);margin-top:4px;font-weight:500;text-align:left}
+.indic{background:var(--bg);border-radius:16px 12px 16px 12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.indic .eyebrow{margin:0}
+.indic p,.indic li{font-size:16px;line-height:1.6;color:var(--cream)}
+.pasos-n{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+.pasos-n li::marker{color:var(--sand);font-weight:700}
+.nota-n{border-left:4px solid var(--sand);padding:4px 0 4px 14px}
+.nota-n .hand{font-size:23px;line-height:1.25;margin-top:4px}
+.informe-link{text-decoration:none;color:var(--bg);display:flex;align-items:center;gap:10px}
+.informe-link .flecha{font-size:24px;font-weight:700}
+.nuevo{display:inline-block;background:var(--bg);color:var(--sand);border-radius:999px;padding:1px 9px;margin-right:4px}
+.indice{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.indice a{border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--cream);text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
+.informe p{white-space:pre-line;font-size:16px;line-height:1.65}
+.informe section{scroll-margin-top:16px}
+.erow textarea[data-k=indicacion]{min-height:44px;resize:vertical;font:inherit}
+.item .open .prev b{display:inline;font-size:13px;font-weight:700}
+.informe section p+p{margin-top:12px}
