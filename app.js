@@ -24,7 +24,6 @@ const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const DIAS_L = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const CALIF = ['', 'Le costó', 'Más o menos', '¡Bien!'];
 const ZONAS = ['', 'Zona 1 (Zona Sur)', 'Zona 2 (resto de la ciudad)', 'Fuera de La Paz (virtual)'];
-const ALIM_TIPOS = [['', '—'], ['croquetas', 'Croquetas'], ['natural', 'Natural']];
 const PAGOS = ['', 'Sesiones sueltas', 'Pago semanal', 'Pago en 2 cuotas', 'Pago por adelantado', 'Tarifa adopción o rescate'];
 const TIPOS_CONTACTO = ['Veterinario', 'Especialista veterinario', 'Fisioterapeuta', 'Nutricionista', 'Paseador', 'Peluquería', 'Guardería o albergue', 'Otro'];
 const CAT = {
@@ -225,7 +224,7 @@ async function subirPublica(carpeta, file, max) {
 const S = {
   user: null, admin: false, recovery: false,
   tutor: null, perros: [], pi: 0, d: null, pub: null, bloqueado: false, tarjetas: [], retos: [],
-  ui: { nueva: null, ver: null, vedit: false, eedit: false, retoAbierto: null,  dia: 0, open: null, rate: {}, htab: 'clinico', hform: false, hcat: '', hint: '', hdel: null, badge: 0, cod: null, sinCodigo: false, contactos: null, pendiente: '' },
+  ui: { aedit: false, nueva: null, ver: null, vedit: false, eedit: false, retoAbierto: null,  dia: 0, open: null, rate: {}, htab: 'clinico', hform: false, hcat: '', hint: '', hdel: null, badge: 0, cod: null, sinCodigo: false, contactos: null, pendiente: '' },
   A: { tutores: [], tutor: null, perroId: null, d: null, draft: null, nuevo: null, del: false, preview: false, pag: null, seg: null, tarj: null, metrica: null }
 };
 const perro = () => S.perros[S.pi];
@@ -1458,44 +1457,91 @@ function aPlan() {
     ${S.A.d.notas.map(n => `<div style="border-left:3px solid var(--sand);padding:4px 0 4px 12px" class="row"><span class="grow"><b class="tiny muted">${esc(fechaCorta(n.fecha))}</b><br>${esc(n.texto)}</span><button class="ghost sm" data-a="nborrar" data-id="${esc(n.id)}">Quitar</button></div>`).join('') || '<p class="muted small">Sin notas todavía.</p>'}
   </div>`;
 }
-/* Alimentación: Nancy la llena a mano; el tutor solo la ve. */
+/* Alimentación: el tutor edita lo de todos los días; peso ideal y observaciones son de Nancy. */
+const VASOS = { mediano: { l: 'Vaso Regia mediano (410 g)', g: 180 }, chico: { l: 'Vaso Regia chico (210 g)', g: 90 } };
+const CANTIDADES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const fraccion = n => ({ 0.25: '¼', 0.5: '½', 0.75: '¾', 1.25: '1¼', 1.5: '1½', 2.5: '2½' }[n] || String(n));
+const gramosVaso = a => +a.vaso_g > 0 ? +a.vaso_g : (VASOS[a.vaso] || VASOS.mediano).g;
+function racion(a) {
+  if (!(+a.cantidad > 0)) return null;
+  const porComida = Math.round(+a.cantidad * gramosVaso(a) / 5) * 5;
+  const vasos = +a.cantidad === 1 ? 'vaso' : 'vasos';
+  return { texto: `${fraccion(+a.cantidad)} ${vasos} por comida`, porComida, dia: a.comidas > 0 ? porComida * a.comidas : null, medido: +a.vaso_g > 0 };
+}
 function tarjetaAlimentacion(p) {
   const a = p.alimentacion || {};
-  const titulo = `<h2 style="font-size:20px">Alimentación de ${esc(p.nombre)}</h2>`;
-  const hay = a.peso_actual || a.peso_ideal || a.comidas != null || a.tipo || a.observaciones;
-  if (!hay) return `<div class="card">${titulo}<p class="small muted" style="margin-top:4px">Nancy todavía no registró su alimentación. Cuando lo haga, aparecerá aquí.</p></div>`;
+  if (S.ui.aedit) return `<form data-f="talimentacion" class="card" style="display:flex;flex-direction:column;gap:12px"><h2 style="font-size:20px">Actualizar alimentación</h2>
+    ${camposAlimentacion(a, false)}
+    <div class="msg" style="font-weight:500;font-size:13px">El peso ideal y la nota los define Nancy.</div>
+    <div class="row"><button type="button" class="ghost grow" data-a="acerrar">Cancelar</button><button class="grow">Guardar</button></div></form>`;
+  const titulo = `<div class="row" style="justify-content:space-between"><h2 style="font-size:20px">Alimentación de ${esc(p.nombre)}</h2><button class="line sm" data-a="aabrir">${Object.keys(a).length ? 'Editar' : 'Completar'}</button></div>`;
+  const hay = a.peso_actual || a.peso_ideal || a.comidas != null || a.tipo || a.observaciones || a.cantidad;
+  if (!hay) return `<div class="card" style="display:flex;flex-direction:column;gap:6px">${titulo}<p class="small muted">Cuéntanos cuánto pesa, qué come y cuánto le das. Así Nancy puede acompañar su alimentación.</p></div>`;
   const diff = a.peso_actual && a.peso_ideal ? Math.round((a.peso_actual - a.peso_ideal) * 10) / 10 : null;
   const nota = diff === null ? '' : diff === 0 ? 'Está en su peso ideal.' : diff > 0 ? `${diff} kg por encima de su peso ideal.` : `${Math.abs(diff)} kg por debajo de su peso ideal.`;
-  const kg = v => v ? `${esc(v)} kg` : '—';
-  const dieta = a.tipo === 'croquetas' ? `Croquetas${a.marca ? ': ' + esc(a.marca) : ''}` : a.tipo === 'natural' ? `Natural${a.detalle ? ': ' + esc(a.detalle) : ''}` : '—';
+  const r = racion(a);
+  const chips = [a.tipo === 'croquetas' ? 'Croquetas' : a.tipo === 'natural' ? 'Natural' : '', a.tipo === 'croquetas' ? a.marca : a.tipo === 'natural' ? a.detalle : ''].filter(Boolean);
   return `<div class="card" style="display:flex;flex-direction:column;gap:12px">${titulo}
     <div class="grid3">
-      <div class="stat"><b class="sand">${kg(a.peso_actual)}</b><span class="tiny">peso actual</span></div>
-      <div class="stat"><b>${kg(a.peso_ideal)}</b><span class="tiny">peso ideal</span></div>
-      <div class="stat"><b>${a.comidas != null ? esc(a.comidas) : '—'}</b><span class="tiny">comidas al día</span></div>
+      <div class="stat"><b class="sand" style="font-size:22px">${a.peso_actual ? esc(a.peso_actual) : '—'}</b><span class="tiny">kg actual</span></div>
+      <div class="stat"><b style="font-size:22px">${a.peso_ideal ? esc(a.peso_ideal) : '—'}</b><span class="tiny">kg ideal</span></div>
+      <div class="stat"><b style="font-size:22px">${a.comidas != null ? esc(a.comidas) : '—'}</b><span class="tiny">comidas al día</span></div>
     </div>
     ${nota ? `<p class="small muted">${nota}</p>` : ''}
-    <p><b>Tipo de alimento:</b> ${dieta}</p>
-    ${a.observaciones ? `<div><b class="tiny muted">Observaciones de Nancy</b><p style="white-space:pre-line;margin-top:4px">${esc(a.observaciones)}</p></div>` : ''}
+    ${chips.length ? `<div class="chips">${chips.map((c, i) => `<span class="chip ${i ? '' : 'on'}" style="min-height:0;padding:4px 12px;font-size:13px">${esc(c)}</span>`).join('')}</div>` : ''}
+    ${r ? `<div class="msg" style="font-weight:500"><b>${esc(r.texto)}</b>${a.tipo === 'croquetas' ? `<br><span class="small">≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''}</span><br><span class="tiny muted">${r.medido ? 'Según tu vaso pesado' : 'Aproximado con ' + esc((VASOS[a.vaso] || VASOS.mediano).l) + ' lleno de croquetas'}</span>` : ''}</div>` : ''}
+    ${a.observaciones ? `<div style="border-left:3px solid var(--sand);padding:2px 0 2px 12px"><p class="tiny sand" style="font-weight:700">Nota de Nancy</p><p class="hand" style="font-size:22px;white-space:pre-line">${esc(a.observaciones)}</p></div>` : ''}
+    ${a.actualizado ? `<p class="tiny muted">Actualizado por ${a.editado_por === 'tutor' ? 'ti' : 'Nancy'} · ${esc(fechaCorta(String(a.actualizado).slice(0, 10)))}</p>` : ''}
   </div>`;
+}
+function camposAlimentacion(a, admin) {
+  const tipo = a.tipo || '';
+  const cant = CANTIDADES.includes(+a.cantidad) || !a.cantidad ? CANTIDADES : [+a.cantidad, ...CANTIDADES];
+  return `<div class="fields">
+      <label class="f">Peso actual (kg)<input name="peso_actual" inputmode="decimal" value="${esc(a.peso_actual ?? '')}" placeholder="12.5"></label>
+      ${admin ? `<label class="f">Peso ideal (kg)<input name="peso_ideal" inputmode="decimal" value="${esc(a.peso_ideal ?? '')}" placeholder="11"></label>` : ''}
+      <label class="f">Comidas al día<input name="comidas" type="number" inputmode="numeric" min="0" max="10" value="${esc(a.comidas ?? '')}" data-a2="racion"></label>
+    </div>
+    <div class="f" style="display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px">¿Qué come?
+      <input type="hidden" name="tipo" value="${esc(tipo)}">
+      <div class="seg" role="group" aria-label="Tipo de alimento">${[['croquetas', 'Croquetas'], ['natural', 'Natural']].map(([v, l]) => `<button type="button" class="${tipo === v ? 'on' : ''}" data-a="atipo" data-v="${v}" aria-pressed="${tipo === v}">${l}</button>`).join('')}</div></div>
+    <label class="f" data-tipo="croquetas" ${tipo === 'natural' ? 'hidden' : ''}>Marca de croquetas<input name="marca" value="${esc(a.marca || '')}" placeholder="Nombre de la marca"></label>
+    <label class="f" data-tipo="natural" ${tipo !== 'natural' ? 'hidden' : ''}>¿Qué le preparas?<textarea name="detalle" style="min-height:60px" placeholder="Pollo, arroz y zanahoria cocidos">${esc(a.detalle || '')}</textarea></label>
+    <div class="fields">
+      <label class="f">Cantidad por comida<select name="cantidad" data-a2="racion"><option value="">—</option>${cant.map(n => `<option value="${n}" ${n === +a.cantidad ? 'selected' : ''}>${fraccion(n)} ${n === 1 ? 'vaso' : 'vasos'}</option>`).join('')}</select></label>
+      <label class="f">Vaso que usa<select name="vaso" data-a2="racion">${Object.entries(VASOS).map(([k, v]) => `<option value="${k}" ${k === (a.vaso || 'mediano') ? 'selected' : ''}>${esc(v.l)}</option>`).join('')}</select></label>
+      <label class="f">Pesé mi vaso lleno (g)<input name="vaso_g" inputmode="numeric" value="${esc(a.vaso_g || '')}" placeholder="Opcional" data-a2="racion"></label>
+    </div>
+    <output class="tiny muted" data-racion>${textoRacion(a)}</output>
+    ${admin ? `<label class="f">Observaciones (las ve el tutor como nota tuya)<textarea name="observaciones">${esc(a.observaciones || '')}</textarea></label>` : ''}`;
+}
+function textoRacion(a) {
+  const r = racion(a);
+  if (!r) return 'Elige la cantidad por comida para ver el equivalente en gramos.';
+  if (a.tipo === 'natural') return 'En comida natural el vaso varía mucho: si puedes, pesa la porción.';
+  return `≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''} (${r.medido ? 'con tu vaso pesado' : `un ${(VASOS[a.vaso] || VASOS.mediano).l.replace('Vaso', 'vaso')} lleno ≈ ${gramosVaso(a)} g de croquetas`}).`;
+}
+function leerAlimentacion(f, admin, previo) {
+  const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
+  const a = {
+    ...previo,
+    peso_actual: decimal(f.peso_actual.value),
+    comidas: f.comidas.value.trim() === '' ? null : Math.min(10, Math.max(0, parseInt(f.comidas.value, 10) || 0)),
+    tipo: f.tipo.value, marca: f.marca.value.trim(), detalle: f.detalle.value.trim(),
+    cantidad: f.cantidad.value ? +f.cantidad.value : null, vaso: f.vaso.value,
+    vaso_g: (() => { const n = parseInt(f.vaso_g.value, 10); return n > 0 && n < 2000 ? n : null; })()
+  };
+  if (admin) { a.peso_ideal = decimal(f.peso_ideal.value); a.observaciones = f.observaciones.value.trim(); }
+  return a;
 }
 function aAlimentacion() {
   const p = S.A.perro;
   if (!p) return '';
-  const al = p.alimentacion || {};
-  const tipos = ALIM_TIPOS.map(([v, l]) => `<option value="${v}" ${v === (al.tipo || '') ? 'selected' : ''}>${l}</option>`).join('');
+  const a = p.alimentacion || {};
   return `<form data-f="alimentacion" class="card" style="display:flex;flex-direction:column;gap:12px">
     <h2>Alimentación de ${esc(p.nombre)}</h2>
-    <p class="tiny muted" style="margin-top:-6px">Lo llenas tú a mano. El tutor lo ve en el Perfil de su perro, pero no lo puede cambiar.</p>
-    <div class="fields">
-      <label class="f">Peso actual (kg)<input name="peso_actual" inputmode="decimal" value="${esc(al.peso_actual ?? '')}" placeholder="Ej. 12.5"></label>
-      <label class="f">Peso ideal (kg)<input name="peso_ideal" inputmode="decimal" value="${esc(al.peso_ideal ?? '')}" placeholder="Ej. 11"></label>
-      <label class="f">Comidas al día<input name="comidas" type="number" inputmode="numeric" min="0" max="10" value="${esc(al.comidas ?? '')}"></label>
-      <label class="f">Tipo de alimento<select name="tipo">${tipos}</select></label>
-      <label class="f">Marca de croquetas<input name="marca" value="${esc(al.marca || '')}" placeholder="Si come croquetas"></label>
-      <label class="f">Detalle de la dieta natural<input name="detalle" value="${esc(al.detalle || '')}" placeholder="Si es natural"></label>
-      <label class="f span">Observaciones<textarea name="observaciones">${esc(al.observaciones || '')}</textarea></label>
-    </div>
+    <p class="tiny muted" style="margin-top:-6px">El tutor también puede actualizar peso actual, comidas, tipo y cantidad. El peso ideal y las observaciones solo los cambias tú.${a.actualizado ? ` Último cambio: ${a.editado_por === 'tutor' ? 'el tutor' : 'tú'}, ${esc(fechaCorta(String(a.actualizado).slice(0, 10)))}.` : ''}</p>
+    ${camposAlimentacion(a, true)}
     <button style="align-self:flex-start">Guardar alimentación</button>
   </form>`;
 }
@@ -1603,6 +1649,14 @@ const A = {
     S.perros[S.pi] = data; route();
   },
   vabrir() { S.ui.vedit = true; route(); },
+  aabrir() { S.ui.aedit = true; route(); },
+  acerrar() { S.ui.aedit = false; route(); },
+  atipo(el) {
+    const f = el.closest('form'); f.tipo.value = el.dataset.v;
+    el.parentElement.querySelectorAll('button').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    f.querySelectorAll('[data-tipo]').forEach(x => { x.hidden = x.dataset.tipo !== el.dataset.v; });
+    actualizarRacion(f);
+  },
   vcerrar() { S.ui.vedit = false; route(); },
   eabrir() { S.ui.eedit = true; route(); },
   ecerrar() { S.ui.eedit = false; route(); },
@@ -1613,7 +1667,7 @@ const A = {
     S.perros[S.pi] = data; route();
   },
   otrocodigo() { S.ui.sinCodigo = false; S.ui.cod = null; vCodigo(); },
-  perro(el) { S.pi = +el.dataset.i; localStorage.setItem('tusky_perro', S.pi); S.ui.open = null; S.ui.contactos = null; S.d = null; cargarDatosPerro(perro().id, true).then(d => { S.d = d; route(); }); },
+  perro(el) { S.pi = +el.dataset.i; localStorage.setItem('tusky_perro', S.pi); S.ui.open = null; S.ui.contactos = null; S.ui.aedit = false; S.d = null; cargarDatosPerro(perro().id, true).then(d => { S.d = d; route(); }); },
   abrir(el) { S.ui.open = S.ui.open === el.dataset.k ? null : el.dataset.k; route(); },
   tog(el) { const k = el.dataset.k, [t, id] = k.split(':'); const r = S.d.diario.find(x => x.fecha === hoy(S.ui.dia) && x.item_tipo === t && x.item_id === id); guardarDiario(k, { hecho: !r?.hecho }); },
   rate(el) { S.ui.rate[el.dataset.k] = +el.dataset.n; route(); },
@@ -1877,16 +1931,16 @@ const F = {
     S.A.d.plan = data; S.A.draft.objetivos = objetivos.map(o => ({ ...o })); toast('Plan guardado'); route();
   },
   async alimentacion(f) {
-    const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
-    const comidas = f.comidas.value.trim() === '' ? null : Math.min(10, Math.max(0, parseInt(f.comidas.value, 10) || 0));
-    const al = {
-      peso_actual: decimal(f.peso_actual.value), peso_ideal: decimal(f.peso_ideal.value), comidas,
-      tipo: f.tipo.value, marca: f.marca.value.trim(), detalle: f.detalle.value.trim(), observaciones: f.observaciones.value.trim(),
-      actualizado: new Date().toISOString()
-    };
+    const al = leerAlimentacion(f, true, S.A.perro.alimentacion || {});
     const { data, error } = await sb.from('perros').update({ alimentacion: al }).eq('id', S.A.perroId).select().single();
     if (error) return fallo(error);
     S.A.perro = data; toast('Alimentación guardada'); route();
+  },
+  async talimentacion(f) {
+    const p = perro(), al = leerAlimentacion(f, false, p.alimentacion || {});
+    const { data, error } = await sb.from('perros').update({ alimentacion: al }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.perros[S.pi] = data; S.ui.aedit = false; toast('Alimentación guardada'); route();
   },
   async nota(f) {
     const { data, error } = await sb.from('notas').insert({ perro_id: S.A.perroId, texto: f.texto.value.trim() }).select().single();
@@ -1992,6 +2046,12 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('input', e => {
   if (e.target.dataset.a2 === 'rango') { const o = e.target.nextElementSibling; if (o) o.textContent = e.target.value + '%'; }
+  if (e.target.dataset.a2 === 'racion') actualizarRacion(e.target.form);
 });
+app.addEventListener('change', e => { if (e.target.dataset.a2 === 'racion') actualizarRacion(e.target.form); });
+function actualizarRacion(f) {
+  const o = f?.querySelector('[data-racion]');
+  if (o) o.textContent = textoRacion({ tipo: f.tipo.value, comidas: +f.comidas.value || null, cantidad: +f.cantidad.value || null, vaso: f.vaso.value, vaso_g: +f.vaso_g.value || null });
+}
 
 })();

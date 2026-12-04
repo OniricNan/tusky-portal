@@ -52,7 +52,7 @@ En Netlify → **Domain management** → **Add a domain** → `tuskyetologia.com
 | `supabase/contenido.sql` | Textos editables de la portada y fotos públicas |
 | `supabase/v3-adopcion.sql` | Ficha de adopción y página pública de perros en adopción |
 | `supabase/v2-seguimiento.sql` | Tarjetas, retos, seguimiento, escalera de beneficios y pausa por inactividad |
-| `supabase/v4-alimentacion.sql` | Alimentación de cada perro (peso, comidas, tipo de alimento y observaciones); solo la edita Nancy |
+| `supabase/v4-alimentacion.sql` | Alimentación de cada perro (peso, comidas, tipo, cantidad en vasos Regia y observaciones); el tutor edita todo menos peso ideal y observaciones |
 | `supabase/hacerme-admin.sql` | Convierte tu cuenta en administradora |
 
 ## Seguridad
