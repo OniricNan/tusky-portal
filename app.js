@@ -1458,10 +1458,10 @@ function aPlan() {
   </div>`;
 }
 /* Alimentación: el tutor edita lo de todos los días; peso ideal y observaciones son de Nancy. */
-const VASOS = { mediano: { l: 'Vaso Regia mediano (410 g)', g: 180 }, chico: { l: 'Vaso Regia chico (210 g)', g: 90 } };
+const VASOS = { chico: { l: 'Vaso Regia de 210 g', g: 90 }, mediano: { l: 'Vaso Regia de 410 g', g: 180 } };
 const CANTIDADES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const fraccion = n => ({ 0.25: '¼', 0.5: '½', 0.75: '¾', 1.25: '1¼', 1.5: '1½', 2.5: '2½' }[n] || String(n));
-const gramosVaso = a => +a.vaso_g > 0 ? +a.vaso_g : (VASOS[a.vaso] || VASOS.mediano).g;
+const gramosVaso = a => +a.vaso_g > 0 ? +a.vaso_g : (VASOS[a.vaso] || VASOS.chico).g;
 function racion(a) {
   if (!(+a.cantidad > 0)) return null;
   const porComida = Math.round(+a.cantidad * gramosVaso(a) / 5) * 5;
@@ -1489,7 +1489,7 @@ function tarjetaAlimentacion(p) {
     </div>
     ${nota ? `<p class="small muted">${nota}</p>` : ''}
     ${chips.length ? `<div class="chips">${chips.map((c, i) => `<span class="chip ${i ? '' : 'on'}" style="min-height:0;padding:4px 12px;font-size:13px">${esc(c)}</span>`).join('')}</div>` : ''}
-    ${r ? `<div class="msg" style="font-weight:500"><b>${esc(r.texto)}</b>${a.tipo === 'croquetas' ? `<br><span class="small">≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''}</span><br><span class="tiny muted">${r.medido ? 'Según tu vaso pesado' : 'Aproximado con ' + esc((VASOS[a.vaso] || VASOS.mediano).l) + ' lleno de croquetas'}</span>` : ''}</div>` : ''}
+    ${r ? `<div class="msg" style="font-weight:500"><b>${esc(r.texto)}</b>${a.tipo === 'croquetas' ? `<br><span class="small">≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''}</span><br><span class="tiny muted">${r.medido ? 'Según tu vaso pesado' : 'Aproximado con ' + esc((VASOS[a.vaso] || VASOS.chico).l) + ' lleno de croquetas'}</span>` : ''}</div>` : ''}
     ${a.observaciones ? `<div style="border-left:3px solid var(--sand);padding:2px 0 2px 12px"><p class="tiny sand" style="font-weight:700">Nota de Nancy</p><p class="hand" style="font-size:22px;white-space:pre-line">${esc(a.observaciones)}</p></div>` : ''}
     ${a.actualizado ? `<p class="tiny muted">Actualizado por ${a.editado_por === 'tutor' ? 'ti' : 'Nancy'} · ${esc(fechaCorta(String(a.actualizado).slice(0, 10)))}</p>` : ''}
   </div>`;
@@ -1509,7 +1509,7 @@ function camposAlimentacion(a, admin) {
     <label class="f" data-tipo="natural" ${tipo !== 'natural' ? 'hidden' : ''}>¿Qué le preparas?<textarea name="detalle" style="min-height:60px" placeholder="Pollo, arroz y zanahoria cocidos">${esc(a.detalle || '')}</textarea></label>
     <div class="fields">
       <label class="f">Cantidad por comida<select name="cantidad" data-a2="racion"><option value="">—</option>${cant.map(n => `<option value="${n}" ${n === +a.cantidad ? 'selected' : ''}>${fraccion(n)} ${n === 1 ? 'vaso' : 'vasos'}</option>`).join('')}</select></label>
-      <label class="f">Vaso que usa<select name="vaso" data-a2="racion">${Object.entries(VASOS).map(([k, v]) => `<option value="${k}" ${k === (a.vaso || 'mediano') ? 'selected' : ''}>${esc(v.l)}</option>`).join('')}</select></label>
+      <label class="f">Vaso que usa<select name="vaso" data-a2="racion">${Object.entries(VASOS).map(([k, v]) => `<option value="${k}" ${k === (a.vaso || 'chico') ? 'selected' : ''}>${esc(v.l)}</option>`).join('')}</select></label>
       <label class="f">Pesé mi vaso lleno (g)<input name="vaso_g" inputmode="numeric" value="${esc(a.vaso_g || '')}" placeholder="Opcional" data-a2="racion"></label>
     </div>
     <output class="tiny muted" data-racion>${textoRacion(a)}</output>
@@ -1519,7 +1519,7 @@ function textoRacion(a) {
   const r = racion(a);
   if (!r) return 'Elige la cantidad por comida para ver el equivalente en gramos.';
   if (a.tipo === 'natural') return 'En comida natural el vaso varía mucho: si puedes, pesa la porción.';
-  return `≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''} (${r.medido ? 'con tu vaso pesado' : `un ${(VASOS[a.vaso] || VASOS.mediano).l.replace('Vaso', 'vaso')} lleno ≈ ${gramosVaso(a)} g de croquetas`}).`;
+  return `≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''} (${r.medido ? 'con tu vaso pesado' : `un ${(VASOS[a.vaso] || VASOS.chico).l.replace('Vaso', 'vaso')} lleno ≈ ${gramosVaso(a)} g de croquetas`}).`;
 }
 function leerAlimentacion(f, admin, previo) {
   const decimal = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };

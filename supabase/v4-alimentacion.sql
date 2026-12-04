@@ -3,7 +3,7 @@
 -- Se ejecuta DESPUÉS de v3-adopcion.sql. Se puede correr más de una vez.
 --
 -- Guarda peso actual e ideal, comidas al día, croquetas (marca) o natural
--- (detalle), cantidad por comida en vasos (vaso Regia de referencia o el
+-- (detalle), cantidad por comida en vasos (vaso de margarina Regia de 210 g ≈ 90 g de croquetas, o el
 -- peso real del vaso del tutor) y observaciones.
 --
 -- El tutor puede actualizar todo menos el peso ideal y las observaciones,
