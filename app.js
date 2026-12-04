@@ -322,6 +322,7 @@ window.addEventListener('hashchange', () => route());
 async function route() {
   const { parts, q } = ruta();
   if (S.recovery) return vNuevaClave();
+  if (parts[0] === 'adopcion') return vAdopcion(parts[1]);
   if (!S.user) {
     if (parts[0] === 'entrar') return vEntrar();
     if (parts[0] === 'codigo') return vCodigo();
@@ -333,6 +334,7 @@ async function route() {
     if (parts[1] === 'pagina') return vAdminPagina();
     if (parts[1] === 'seguimiento') return vAdminSeguimiento();
     if (parts[1] === 'tarjetas') return vAdminTarjetas();
+    if (parts[1] === 'adopcion') return vAdminAdopcion();
     if (parts[1] === 't' && parts[2]) return vAdminTutor(parts[2], parts[3] || 'rutina', q.get('p'));
     return vAdminInicio();
   }
@@ -372,7 +374,7 @@ function vSplash() {
     <picture><source media="(min-width: 760px)" srcset="assets/fotos/portada.jpg"><img src="assets/fotos/portada-movil.jpg" alt="Skadi y Jagger, perros de Tusky" class="hero-bg"></picture>
     <div class="hero-fade"></div>
     <nav class="hero-nav" aria-label="Principal"><img src="assets/logo-verde.png" alt="Tusky" class="hero-logo"><span class="grow"></span>
-      <a href="#" data-a="bajar" data-to="forma" class="solo-pc">Nuestra forma de trabajo</a><a href="#" data-a="bajar" data-to="quien" class="solo-pc">Quién te acompaña</a>
+      <a href="#" data-a="bajar" data-to="forma" class="solo-pc">Nuestra forma de trabajo</a><a href="#" data-a="bajar" data-to="quien" class="solo-pc">Quién te acompaña</a><a href="#/adopcion" class="solo-pc">Adopción</a>
       <a href="#/entrar" class="btn line sm">Entrar</a></nav>
     <div class="hero-in">
       <img src="assets/logo-placa.png" alt="Tusky" class="placa">
@@ -405,6 +407,8 @@ function vSplash() {
     </div>
   </section>
 
+  ${seccionAdopcionPortada()}
+
   ${eq.length ? `<section class="lsec lgrid">
     <div><p class="eyebrow">Equipo y aliados</p><h2 class="lh2">Profesionales en los que confiamos</h2><p class="lead">Si tu veterinario o educador tiene este sello, trabaja en coordinación con nosotros.</p></div>
     <div class="aliados">${eq.map(x => `<div class="card aliado">${x.foto ? `<img src="${esc(pubUrl(x.foto))}" alt="${esc(x.nombre)}" class="av-g">` : `<span class="av-g">${esc((x.nombre || '?')[0])}</span>`}
@@ -415,6 +419,71 @@ function vSplash() {
     ${wa ? `<a class="btn line" href="${esc(wa)}" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>` : ''}
     <a href="https://www.instagram.com/tusky_26/" target="_blank" rel="noopener" class="ig">Instagram @tusky_26</a></footer>
 </div>`);
+}
+
+/* ------------------------------------------------------------------ adopción (público) */
+function cargarAdopcion(forzar) {
+  if (S.adop && !forzar) return Promise.resolve(S.adop);
+  if (S.adopP && !forzar) return S.adopP;
+  S.adopP = sb.rpc('adopcion_lista').then(({ data, error }) => {
+    if (error) console.error(error);
+    S.adop = Array.isArray(data) ? data : []; S.adopP = null;
+    return S.adop;
+  });
+  return S.adopP;
+}
+const EDO_ADOP = { disponible: 'Busca familia', en_proceso: 'En proceso de adopción', adoptado: 'Adoptado' };
+function monitorAdop(x) {
+  const d = +x.dias14 || 0, hace = x.ultima ? Math.round((parseD(hoy()) - parseD(x.ultima)) / 864e5) : null;
+  const ult = hace === null ? 'Todavía sin registros' : hace === 0 ? 'Último registro: hoy' : hace === 1 ? 'Último registro: ayer' : `Último registro: hace ${hace} días`;
+  const nivel = d >= 7 ? 'activo' : d >= 1 ? 'curso' : 'pausa';
+  const titulo = nivel === 'activo' ? 'Trabajo activo con Tusky' : nivel === 'curso' ? 'Trabajo en curso con Tusky' : 'Sin trabajo registrado estas semanas';
+  return { nivel, titulo, detalle: `${d} de los últimos 14 días con rutina registrada · ${ult}`, sesiones: x.sesiones_total ? `${x.sesiones} de ${x.sesiones_total} sesiones con Nancy` : '' };
+}
+const fotoAdop = (x, cls) => x.adopcion?.foto ? `<img src="${esc(pubUrl(x.adopcion.foto))}" alt="${esc(x.nombre)}" class="${cls || ''}" loading="lazy">` : `<img src="assets/logo-placa.png" alt="" class="${cls || ''} sinfoto">`;
+const datosAdop = x => [x.sexo, x.edad, x.raza, x.peso ? x.peso + ' kg' : '', /^s[ií]/i.test(x.esterilizado || '') ? 'Esterilizado' : ''].filter(Boolean);
+function tarjetaAdop(x) {
+  const m = monitorAdop(x);
+  return `<a href="#/adopcion/${esc(x.id)}" class="adop-card">${fotoAdop(x, 'adop-foto')}
+    <div class="adop-txt"><span class="pill ${x.adopcion?.estado === 'en_proceso' ? '' : 'sandp'}">${esc(EDO_ADOP[x.adopcion?.estado] || EDO_ADOP.disponible)}</span>
+      <b class="adop-nom">${esc(x.nombre)}</b><span class="small muted">${esc(datosAdop(x).join(' · '))}</span>
+      <span class="moni ${m.nivel}"><span class="dot"></span>${esc(m.titulo)}</span></div></a>`;
+}
+function vAdopcion(id) {
+  if (!S.adop && !S.adopP) { cargarAdopcion().then(() => { if (ruta().parts[0] === 'adopcion') route(); }); }
+  const lista = S.adop || [];
+  const cab = `<header class="adop-head"><a href="#/" aria-label="Volver al inicio"><img src="assets/logo-verde.png" alt="Tusky" style="width:52px"></a><span class="grow"></span>
+    ${id ? '<a href="#/adopcion" class="btn ghost sm">← Todos</a>' : ''}${S.user ? `<a href="#/${S.admin ? 'admin' : 'hoy'}" class="btn line sm">Mi portal</a>` : '<a href="#/entrar" class="btn line sm">Entrar</a>'}</header>`;
+  if (id) {
+    const x = lista.find(y => y.id === id);
+    if (!x) return pintar(`<div class="adop">${cab}<div class="wrap"><p class="muted">${S.adop ? 'Este perro ya no está en la lista de adopción.' : 'Cargando…'}</p><a class="btn" href="#/adopcion">Ver perros en adopción</a></div></div>`);
+    const m = monitorAdop(x), a = x.adopcion || {}, inf = x.informe;
+    const wa = waLink(C.whatsappNancy, `Hola, quiero conocer a ${x.nombre} para adoptarlo.`);
+    return pintar(`<div class="adop">${cab}<div class="wrap adop-det">
+      <div class="adop-hero">${fotoAdop(x, 'adop-big')}</div>
+      <div style="text-align:center"><span class="pill ${a.estado === 'en_proceso' ? '' : 'sandp'}">${esc(EDO_ADOP[a.estado] || EDO_ADOP.disponible)}</span>
+        <h1 style="font-size:34px;margin-top:8px">${esc(x.nombre)}</h1><p class="muted">${esc(datosAdop(x).join(' · '))}</p></div>
+      ${a.resumen ? `<p class="hand" style="font-size:24px;text-align:center">${esc(a.resumen)}</p>` : ''}
+      <section class="card moni-card ${m.nivel}"><p class="eyebrow">Cómo va su trabajo</p><b style="font-size:18px">${esc(m.titulo)}</b><p class="small">${esc(m.detalle)}</p>${m.sesiones ? `<p class="small">${esc(m.sesiones)}</p>` : ''}</section>
+      ${a.adoptante ? `<section class="card sandc"><p class="eyebrow" style="color:var(--card)">Perfil de adoptante sugerido</p><div class="informe" style="margin-top:6px">${parrafos(a.adoptante)}</div></section>` : ''}
+      ${inf && (inf.secciones || []).length ? `<section style="display:flex;flex-direction:column;gap:14px"><h2>${esc(inf.titulo || 'Perfil etológico de ' + x.nombre)}</h2><p class="small muted" style="margin-top:-8px">Por Nancy Cárdenas, etóloga</p>
+        <article class="informe" style="display:flex;flex-direction:column;gap:16px">${inf.secciones.filter(s => s.texto).map(s => `<section><h3 style="font-size:19px;color:var(--sand);margin-bottom:4px">${esc(s.titulo)}</h3>${parrafos(s.texto)}</section>`).join('')}</article></section>` : ''}
+      ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Quiero conocer a ${esc(x.nombre)}</a>` : ''}
+      <p class="tiny muted" style="text-align:center">Adoptar es un compromiso para toda su vida. Te acompañamos en la adaptación.</p>
+    </div></div>`);
+  }
+  pintar(`<div class="adop">${cab}<div class="wrap" style="max-width:1100px">
+    <div><p class="eyebrow">Adopción responsable</p><h1 class="lh2">Perros que buscan familia</h1>
+      <p class="lead">Cada uno tiene su perfil etológico y el tipo de familia con la que estaría mejor, para que la adopción sea un buen encuentro para los dos.</p></div>
+    ${!S.adop ? '<p class="muted">Cargando…</p>' : lista.length ? `<div class="adop-grid">${lista.map(tarjetaAdop).join('')}</div>` : '<div class="msg">Ahora mismo no hay perros en adopción. Vuelve pronto o escríbenos si quieres ayudar.</div>'}
+  </div></div>`);
+}
+function seccionAdopcionPortada() {
+  if (!S.adop) { if (!S.adopP) cargarAdopcion().then(() => { if (!S.user && !ruta().parts.length && S.adop.length) vSplash(); }); return ''; }
+  if (!S.adop.length) return '';
+  return `<section class="lsec" id="adopcion"><div class="row wrapr" style="justify-content:space-between;align-items:flex-end"><div><p class="eyebrow">Adopción responsable</p><h2 class="lh2">Perros que buscan familia</h2></div>
+    <a class="btn line" href="#/adopcion">Ver ${S.adop.length === 1 ? 'su perfil' : 'los ' + S.adop.length}</a></div>
+    <div class="adop-grid">${S.adop.slice(0, 3).map(tarjetaAdop).join('')}</div></section>`;
 }
 
 function vBloqueado() {
@@ -794,7 +863,7 @@ function bloqueHoras(p) {
     <div class="row" style="justify-content:space-between"><span><b class="sand" style="font-size:19px">${h} h</b> con Nancy</span><span><b style="font-size:19px">${resto} h</b> contigo</span></div>
     <p class="hand">Lo que ${esc(p.nombre)} aprende, lo aprende sobre todo contigo.</p></div>`;
 }
-function bloqueDia(p, d) {
+function bloqueDia(p, d, admin) {
   const x = suDia(d, p);
   const partes = [['sueno', x.sueno], ['paseo', x.act.paseo / 60], ['juego', x.act.juego / 60], ['entrenamiento', x.act.entrenamiento / 60], ['despierto', x.despierto]].map(([k, h]) => ({ k, h, n: NOMBRE_DIA[k], c: COLOR_DIA[k] }));
   const et = x.et, escala = [Math.max(4, et.min - 5), Math.min(22, et.max + 5)], rango = escala[1] - escala[0];
@@ -806,7 +875,7 @@ function bloqueDia(p, d) {
       <ul class="leyenda">${partes.map(q => `<li><span style="background:${q.c}"></span><span class="grow">${esc(q.n)}</span><b>${esc(fmtMin(q.h * 60))}</b></li>`).join('')}</ul></div>
     <div class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:10px">
       <b>¿Cuánto duerme ${esc(p.nombre)} en un día?</b>
-      <div class="row"><button class="circ" data-a="sueno" data-n="-1" aria-label="Una hora menos">−</button><p class="grow" style="text-align:center;font-family:Fraunces,serif;font-size:30px;font-weight:700">${x.sueno} h</p><button class="circ" data-a="sueno" data-n="1" aria-label="Una hora más">+</button></div>
+      <div class="row"><button class="circ" data-a="${admin ? 'asueno' : 'sueno'}" data-n="-1" aria-label="Una hora menos">−</button><p class="grow" style="text-align:center;font-family:Fraunces,serif;font-size:30px;font-weight:700">${x.sueno} h</p><button class="circ" data-a="${admin ? 'asueno' : 'sueno'}" data-n="1" aria-label="Una hora más">+</button></div>
       <div class="rango" role="img" aria-label="Recomendado para un ${esc(et.txt)}: de ${et.min} a ${et.max} horas. ${dentro ? 'Está dentro del rango.' : 'Está fuera del rango.'}"><span class="zona" style="left:${pos(et.min)}%;width:${pos(et.max) - pos(et.min)}%"></span><span class="marca" style="left:calc(${pos(x.sueno)}% - 2px)"></span></div>
       <div class="row tiny muted" style="justify-content:space-between"><span>${escala[0]} h</span><span>Recomendado: ${et.min} a ${et.max} h</span><span>${escala[1]} h</span></div>
       <p class="tiny muted">Guía general: cachorros 18 a 20 h · adultos 12 a 14 h · mayores de 7 años 14 a 18 h. ${+p.horas_sueno ? '' : 'Mientras no lo cambies, usamos lo sugerido para su edad.'} Ante dudas, consulta con tu veterinario.</p>
@@ -1014,12 +1083,12 @@ async function cargarTutores() {
 }
 function shellAdmin(activo, cuerpo) {
   pintar(`<header class="ahead"><img src="assets/logo-verde.png" alt="Tusky"><div><p class="eyebrow">Etología aplicada y educación para tutores</p><p style="font-family:Fraunces,serif;font-size:22px;font-weight:700">Panel de Nancy</p></div>
-    <nav aria-label="Panel">${[['tutores', '#/admin', 'Tutores'], ['nuevo', '#/admin/nuevo', 'Crear tutor'], ['seguimiento', '#/admin/seguimiento', 'Seguimiento'], ['tarjetas', '#/admin/tarjetas', 'Tarjetas'], ['pagina', '#/admin/pagina', 'Página']].map(([k, h, l]) => `<a href="${h}" class="${activo === k ? 'on' : ''}" ${activo === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}<a href="#/admin" data-a="salir">Salir</a></nav></header>
+    <nav aria-label="Panel">${[['tutores', '#/admin', 'Tutores'], ['nuevo', '#/admin/nuevo', 'Crear tutor'], ['seguimiento', '#/admin/seguimiento', 'Seguimiento'], ['tarjetas', '#/admin/tarjetas', 'Tarjetas'], ['adopcion', '#/admin/adopcion', 'Adopción'], ['pagina', '#/admin/pagina', 'Página']].map(([k, h, l]) => `<a href="${h}" class="${activo === k ? 'on' : ''}" ${activo === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}<a href="#/admin" data-a="salir">Salir</a></nav></header>
   <div class="wrap wide">${cuerpo}</div>`);
 }
 function listaTutores(selId) {
   if (!S.A.tutores.length) return '<p class="muted small">Todavía no creaste tutores.</p>';
-  return `<ul class="tlist">${S.A.tutores.map(t => `<li><a href="#/admin/t/${esc(t.id)}" class="${t.id === selId ? 'on' : ''}"><span class="av">${t.perros[0] ? fotoTag(t.perros[0].foto, '') || esc((t.perros[0].nombre || '?')[0]) : '?'}</span><span class="grow"><b>${esc(t.perros.map(p => p.nombre).join(', ') || 'Sin perro')}</b><span class="tiny muted">${esc(t.nombre)} · ${t.user_id ? 'conectado' : '<span class="sand">sin conectar</span>'}</span></span></a></li>`).join('')}</ul>`;
+  return `<ul class="tlist">${S.A.tutores.map(t => `<li><a href="#/admin/t/${esc(t.id)}" class="${t.id === selId ? 'on' : ''}"><span class="av">${t.perros[0] ? fotoTag(t.perros[0].foto, '') || esc((t.perros[0].nombre || '?')[0]) : '?'}</span><span class="grow"><b>${esc(t.perros.map(p => p.nombre).join(', ') || 'Sin perro')}</b><span class="tiny muted">${esc(t.nombre)} · ${t.user_id ? 'conectado' : '<span class="sand">sin conectar</span>'}${t.perros.some(p => p.adopcion?.activo) ? ' · <span class="sand">en adopción</span>' : ''}</span></span></a></li>`).join('')}</ul>`;
 }
 function vAdminInicio() {
   S.A.nuevo = null;
@@ -1053,6 +1122,65 @@ function tarjetaMetrica() {
   return `<div class="card forest"><p class="eyebrow">Constancia de la semana pasada</p>
     <p style="font-family:Fraunces,serif;font-size:40px;font-weight:700" class="sand">${pct}%</p>
     <p class="small">${m.ok} de ${m.total} perros con el diario lleno al menos 5 días. Así sabrás si las recompensas y los avisos están funcionando.</p></div>`;
+}
+
+/* ------------------------------------------------------------------ panel: Adopción */
+function vAdminAdopcion() {
+  if (!S.A.adopM && !S.A.adopCargando) { S.A.adopCargando = true; cargarAdopcion(true).then(l => { S.A.adopM = new Map(l.map(x => [x.id, x])); S.A.adopCargando = false; route(); }); }
+  const filas = S.A.tutores.flatMap(t => t.perros.filter(p => p.adopcion?.activo).map(p => ({ t, p })));
+  const card = ({ t, p }) => {
+    const x = S.A.adopM?.get(p.id), m = x ? monitorAdop(x) : null, a = p.adopcion || {};
+    return `<div class="card row wrapr" style="gap:14px;align-items:flex-start">
+      <span class="av" style="width:64px;height:64px">${a.foto ? `<img src="${esc(pubUrl(a.foto))}" alt="">` : fotoTag(p.foto, '') || esc(p.nombre[0])}</span>
+      <div class="grow" style="min-width:200px"><b style="font-size:18px">${esc(p.nombre)}</b> <span class="pill ${a.estado === 'adoptado' ? '' : 'sandp'}">${esc(EDO_ADOP[a.estado] || EDO_ADOP.disponible)}</span>
+        <p class="tiny muted" style="margin-top:2px">${esc(t.nombre)}${t.user_id ? '' : ' · sin conectar'}</p>
+        ${m ? `<p class="small" style="margin-top:6px"><span class="moni ${m.nivel}"><span class="dot"></span>${esc(m.titulo)}</span></p><p class="tiny muted" style="margin-top:4px">${esc(m.detalle)}${m.sesiones ? ' · ' + esc(m.sesiones) : ''}</p>` : a.estado === 'adoptado' ? '<p class="tiny muted">No aparece en la página pública.</p>' : '<p class="tiny muted">Calculando…</p>'}
+        ${!a.foto ? '<p class="tiny" style="color:#E89A85;margin-top:4px">Le falta la foto pública.</p>' : ''}${!a.adoptante ? '<p class="tiny" style="color:#E89A85">Le falta el perfil de adoptante sugerido.</p>' : ''}</div>
+      <div class="row wrapr"><a class="btn sm" href="#/admin/t/${esc(t.id)}/datos?p=${esc(p.id)}">Editar ficha</a><a class="btn ghost sm" href="#/admin/t/${esc(t.id)}/diario?p=${esc(p.id)}">Ver diario</a>${a.estado !== 'adoptado' ? `<a class="btn ghost sm" href="#/adopcion/${esc(p.id)}" target="_blank" rel="noopener">Ver público</a>` : ''}</div></div>`;
+  };
+  shellAdmin('adopcion', `<div style="display:flex;flex-direction:column;gap:16px;max-width:1000px">
+    <div class="row wrapr" style="justify-content:space-between"><div><h1>Perros en adopción</h1><p class="muted">Lo que ve el público: foto, datos básicos, perfil etológico publicado, adoptante sugerido y cuánto se está trabajando con él.</p></div>
+      <a class="btn ghost" href="#/adopcion" target="_blank" rel="noopener">Ver la página pública</a></div>
+    ${filas.length ? filas.map(card).join('') : '<div class="msg">Todavía no hay perros en adopción.</div>'}
+    <div class="card"><h2 style="font-size:19px">Cómo publicar un perro en adopción</h2>
+      <ol style="line-height:1.8;padding-left:20px;margin-top:8px">
+        <li>En <b>Crear tutor</b>, crea al refugio u hogar temporal como tutor (por ejemplo “Hogar temporal de Carla”) con el perro.</li>
+        <li>Mándale el código: así anotan su rutina y tú ves si se está trabajando con él.</li>
+        <li>En la ficha del perro → <b>Datos y código</b> → <b>Ficha de adopción</b>, actívala, escribe el adoptante sugerido y guarda.</li>
+        <li>Publica su perfil etológico (pestaña <b>Perfil etológico</b>, “Visible para el tutor”) para que también aparezca en la página pública.</li>
+      </ol></div>
+  </div>`);
+}
+async function guardarAdopcion(a, msg) {
+  const { data, error } = await sb.from('perros').update({ adopcion: a }).eq('id', S.A.perroId).select().single();
+  if (error) return fallo(error);
+  S.A.perro = data; S.adop = null; S.A.adopM = null;
+  await cargarTutores(); toast(msg); route();
+}
+async function copiarFotoPublica(path) {
+  const { data, error } = await sb.storage.from('fotos').download(path);
+  if (error) throw error;
+  const dest = 'adopcion/' + uid() + '.jpg';
+  const r = await sb.storage.from('publico').upload(dest, data, { contentType: 'image/jpeg' });
+  if (r.error) throw r.error;
+  return dest;
+}
+function fichaAdopcion(p) {
+  const a = p.adopcion || {};
+  return `<form data-f="aadopcion" class="card" style="display:flex;flex-direction:column;gap:12px">
+    <div class="row wrapr" style="justify-content:space-between"><h2>Ficha de adopción</h2><label class="row" style="font-weight:700;min-height:44px"><input type="checkbox" name="activo" ${a.activo ? 'checked' : ''}> ${esc(p.nombre)} está en adopción</label></div>
+    <div class="row wrapr" style="gap:14px">
+      <span class="av" style="width:84px;height:84px">${a.foto ? `<img src="${esc(pubUrl(a.foto))}" alt="Foto pública">` : '<span class="tiny">Sin foto pública</span>'}</span>
+      <div style="display:flex;flex-direction:column;gap:6px">${p.foto ? '<button type="button" class="line sm" data-a="adopfoto">Usar su foto de perfil</button>' : ''}<label class="btn dash sm">Subir otra foto<input type="file" accept="image/*" data-file="fotoAdop" hidden></label>
+      <span class="tiny muted">La foto del perfil es privada; aquí se hace una copia pública.</span></div></div>
+    <div class="fields">
+      <label class="f">Estado<select name="estado">${Object.entries(EDO_ADOP).map(([k, l]) => `<option value="${k}" ${(a.estado || 'disponible') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f">En una frase (aparece escrita a mano)<input name="resumen" value="${esc(a.resumen)}" placeholder="Tranquila, curiosa y muy cariñosa con quien conoce"></label>
+      <label class="f span">Perfil de adoptante sugerido<textarea name="adoptante" rows="5" placeholder="Hogar tranquilo, sin niños pequeños, con experiencia o ganas de aprender sobre perros miedosos…">${esc(a.adoptante)}</textarea></label>
+      <label class="f span">Notas privadas (no se publican)<textarea name="notas" rows="2">${esc(a.notas)}</textarea></label>
+    </div>
+    <p class="tiny muted">En la página pública también aparece su perfil etológico, si está visible, y cuántos días se registró su rutina en las últimas dos semanas.</p>
+    <button style="align-self:flex-start">Guardar ficha de adopción</button></form>`;
 }
 
 /* ------------------------------------------------------------------ panel: Página */
@@ -1238,7 +1366,7 @@ async function vAdminTutor(id, tab, perroQ) {
   const qp = pid ? '?p=' + pid : '';
   let cuerpo = '';
   if (!p && tab !== 'datos') cuerpo = '<div class="msg">Este tutor todavía no tiene perros. Agrégalo en “Datos y código”.</div>';
-  else if (tab === 'rutina') cuerpo = aRutina();
+  else if (tab === 'rutina') cuerpo = (p ? `<details class="card adia" ${S.A.diaAbierto ? 'open' : ''}><summary data-a="adia"><b>Su día en 24 horas</b> <span class="tiny muted">Lo mismo que ve el tutor en Progreso. Toca para ${S.A.diaAbierto ? 'cerrar' : 'abrir'}.</span></summary>${bloqueDia(p, S.A.d, true)}</details>` : '') + aRutina();
   else if (tab === 'plan') cuerpo = aPlan();
   else if (tab === 'diario') cuerpo = aDiario();
   else if (tab === 'historial') cuerpo = aHistorial();
@@ -1296,7 +1424,7 @@ function aRutina() {
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <h2>Ejercicios de la semana</h2><p class="small muted" style="margin-top:-6px">Elige qué días y a qué hora aparece cada uno en el “Hoy” del tutor.</p>
     ${dr.ejercicios.map(e => `<div class="card" style="background:var(--bg)" data-erow data-id="${esc(e.id)}">
-      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:700"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:120px"><label class="row tiny" style="gap:4px;white-space:nowrap"><input type="number" min="1" max="120" data-k="duracion_min" value="${esc(e.duracion_min ?? 10)}" aria-label="Minutos" style="width:70px">min</label><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
+      <div class="row"><input data-k="titulo" value="${esc(e.titulo)}" aria-label="Nombre del ejercicio" style="font-weight:700"><input type="time" data-k="hora" value="${esc(e.hora)}" aria-label="Hora" style="width:136px;flex:none"><label class="row small" style="gap:6px;white-space:nowrap;flex:none;font-weight:700"><input type="number" inputmode="numeric" min="1" max="180" data-k="duracion_min" value="${esc(e.duracion_min ?? 10)}" aria-label="Minutos por sesión" style="width:84px;flex:none;text-align:center">min</label><button class="x" data-a="equitar" data-id="${esc(e.id)}" aria-label="Quitar ejercicio">${ICO.x}</button></div>
       <div class="row wrapr" style="margin:10px 0"><div class="days" role="group" aria-label="Días">${DIAS.map((l, i) => `<button class="${e.dias.includes(i) ? 'on' : ''}" data-a="edia" data-id="${esc(e.id)}" data-i="${i}" aria-pressed="${e.dias.includes(i)}" aria-label="${DIAS_L[i]}">${l}</button>`).join('')}</div><span class="tiny muted">${e.dias.length} veces por semana</span></div>
       <div class="fields"><label class="f">Pasos (uno por línea)<textarea data-k="pasos">${esc(e.pasos)}</textarea></label><label class="f">Tu consejo<textarea data-k="consejo">${esc(e.consejo)}</textarea></label></div>
     </div>`).join('') || '<p class="muted small">Todavía no hay ejercicios.</p>'}
@@ -1388,7 +1516,7 @@ function aDatos(t, p) {
   ${p ? `<form data-f="aperro" class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Datos de ${esc(p.nombre)}</h2>
     <div class="row" style="gap:14px"><span class="av" style="width:72px;height:72px;font-size:24px">${fotoTag(p.foto, p.nombre) || esc((p.nombre || '?')[0])}</span>
       <label class="btn line sm">${p.foto ? 'Cambiar foto de perfil' : 'Subir foto de perfil'}<input type="file" accept="image/*" data-file="fotoPerroAdmin" hidden></label></div>
-    ${camposPerro(p)}<button style="align-self:flex-start">Guardar</button></form>` : ''}
+    ${camposPerro(p)}<button style="align-self:flex-start">Guardar</button></form>${fichaAdopcion(p)}` : ''}
   <form data-f="aperronuevo" class="card row wrapr" style="align-items:flex-end"><label class="f grow">Agregar otro perro o gato<input name="nombre" placeholder="Nombre" required></label><button>Agregar</button></form>
   ${(t.contactos || []).length ? `<div class="card"><h2 style="margin-bottom:8px">Contactos del tutor</h2>${t.contactos.map(c => `<p>${esc(c.tipo)} · <b>${esc(c.nombre)}</b> ${esc(c.lugar || '')} ${c.telefono ? '· ' + esc(c.telefono) : ''}</p>`).join('')}</div>` : ''}
   <div class="card"><h2 style="margin-bottom:8px">Zona de cuidado</h2><p class="small muted" style="margin-bottom:10px">Borra al tutor, sus perros y todo su historial. No se puede deshacer.</p>
@@ -1410,6 +1538,19 @@ const A = {
   cerrarnueva() { S.ui.nueva = null; route(); },
   vertarjeta(el) { S.ui.ver = el.dataset.id && S.ui.ver !== el.dataset.id ? el.dataset.id : null; route(); },
   retoabrir(el) { S.ui.retoAbierto = el.dataset.f; route(); },
+  async adopfoto(el) {
+    el.disabled = true;
+    const p = S.A.perro, dest = await copiarFotoPublica(p.foto);
+    await guardarAdopcion({ ...(p.adopcion || {}), foto: dest }, 'Foto pública lista');
+  },
+  adia(el, ev) { ev?.preventDefault(); S.A.diaAbierto = !S.A.diaAbierto; route(); },
+  async asueno(el) {
+    const p = S.A.perro, x = suDia(S.A.d, p);
+    const v = Math.max(6, Math.min(22, x.sueno + +el.dataset.n));
+    const { data, error } = await sb.from('perros').update({ horas_sueno: v }).eq('id', p.id).select().single();
+    if (error) return fallo(error);
+    S.A.perro = data; route();
+  },
   async sueno(el) {
     const p = perro(), x = suDia(S.d, p);
     const v = Math.max(6, Math.min(22, x.sueno + +el.dataset.n));
@@ -1709,6 +1850,13 @@ const F = {
     if (error) return fallo(error);
     await cargarTutores(); toast('Datos del tutor guardados'); route();
   },
+  async aadopcion(f) {
+    const p = S.A.perro, a = { ...(p.adopcion || {}) };
+    a.activo = f.activo.checked; a.estado = f.estado.value;
+    ['resumen', 'adoptante', 'notas'].forEach(k => { a[k] = f[k].value.trim(); });
+    if (a.activo && !a.foto && p.foto) { try { a.foto = await copiarFotoPublica(p.foto); } catch (e) { console.error(e); } }
+    await guardarAdopcion(a, a.activo ? (a.estado === 'adoptado' ? '¡Adoptado! Ya no aparece en la página pública.' : 'Ficha guardada: ya aparece en la página de adopción') : 'Ficha guardada (no publicada)');
+  },
   async aperro(f) {
     const cambios = Object.fromEntries(['nombre', 'especie', 'raza', 'edad', 'sexo', 'esterilizado', 'peso', 'color', 'origen', 'llegada'].map(c => [c, f[c].value.trim()]));
     const { data, error } = await sb.from('perros').update(cambios).eq('id', S.A.perroId).select().single();
@@ -1738,6 +1886,10 @@ const FILES = {
     const { error } = await sb.from('perros').update({ foto: path }).eq('id', S.A.perroId);
     if (error) throw error;
     await cargarTutores(); toast('Foto de perfil actualizada'); route();
+  },
+  async fotoAdop(file) {
+    const dest = await subirPublica('adopcion', file, 1100);
+    await guardarAdopcion({ ...(S.A.perro.adopcion || {}), foto: dest }, 'Foto pública lista');
   },
   async fotoNancy(file) {
     sincronizarPagina();
