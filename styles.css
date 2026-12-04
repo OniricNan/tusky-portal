@@ -3,6 +3,7 @@
   --sage:#7E9C80; --sand:#E2C49C; --cream:#F4EAD5; --soft:#C9D6C3; --danger:#E89A85;
   --r:24px 18px 26px 16px; --rs:16px 12px 16px 12px;
 }
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--cream)}
 body{font:16px/1.55 Quicksand,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}

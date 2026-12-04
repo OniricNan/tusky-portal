@@ -1489,7 +1489,7 @@ function tarjetaAlimentacion(p) {
     </div>
     ${nota ? `<p class="small muted">${nota}</p>` : ''}
     ${chips.length ? `<div class="chips">${chips.map((c, i) => `<span class="chip ${i ? '' : 'on'}" style="min-height:0;padding:4px 12px;font-size:13px">${esc(c)}</span>`).join('')}</div>` : ''}
-    ${r ? `<div class="msg" style="font-weight:500"><b>${esc(r.texto)}</b>${a.tipo === 'croquetas' ? `<br><span class="small">≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''}</span><br><span class="tiny muted">${r.medido ? 'Según tu vaso pesado' : 'Aproximado con ' + esc((VASOS[a.vaso] || VASOS.chico).l) + ' lleno de croquetas'}</span>` : ''}</div>` : ''}
+    ${r ? `<div class="msg" style="font-weight:500"><b>${esc(r.texto)}</b>${a.tipo === 'croquetas' ? `<br><span class="small">≈ ${r.porComida} g por comida${r.dia ? ` · ≈ ${r.dia} g al día` : ''}</span><br><span class="tiny muted">${r.medido ? 'Según tu vaso pesado' : 'Aproximado con ' + esc((VASOS[a.vaso] || VASOS.chico).l.replace('Vaso', 'vaso')) + ' lleno de croquetas'}</span>` : ''}</div>` : ''}
     ${a.observaciones ? `<div style="border-left:3px solid var(--sand);padding:2px 0 2px 12px"><p class="tiny sand" style="font-weight:700">Nota de Nancy</p><p class="hand" style="font-size:22px;white-space:pre-line">${esc(a.observaciones)}</p></div>` : ''}
     ${a.actualizado ? `<p class="tiny muted">Actualizado por ${a.editado_por === 'tutor' ? 'ti' : 'Nancy'} · ${esc(fechaCorta(String(a.actualizado).slice(0, 10)))}</p>` : ''}
   </div>`;
@@ -1940,7 +1940,7 @@ const F = {
     const p = perro(), al = leerAlimentacion(f, false, p.alimentacion || {});
     const { data, error } = await sb.from('perros').update({ alimentacion: al }).eq('id', p.id).select().single();
     if (error) return fallo(error);
-    S.perros[S.pi] = data; S.ui.aedit = false; toast('Alimentación guardada'); route();
+    S.perros[S.pi] = data; S.ui.aedit = false; toast('Listo. Nancy verá la actualización.'); route();
   },
   async nota(f) {
     const { data, error } = await sb.from('notas').insert({ perro_id: S.A.perroId, texto: f.texto.value.trim() }).select().single();
