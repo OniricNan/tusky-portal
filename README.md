@@ -14,7 +14,7 @@ Funciona con **Supabase** (usuarios, datos y fotos) y se publica en **Netlify**.
 ### 1. Preparar la base de datos en Supabase
 1. En tu proyecto de Supabase abre **SQL Editor** → **New query**.
 2. Copia todo el contenido de `supabase/esquema.sql`, pégalo y presiona **Run**. Debe decir *Success*.
-   Después haz lo mismo, en este orden, con `supabase/contenido.sql`, `supabase/v2-seguimiento.sql` y `supabase/v3-adopcion.sql`.
+   Después haz lo mismo, en este orden, con `supabase/contenido.sql`, `supabase/v2-seguimiento.sql`, `supabase/v3-adopcion.sql` y `supabase/v4-alimentacion.sql`.
 3. Ve a **Authentication** → **Sign In / Providers** → **Email** y decide sobre **Confirm email**:
    - **Encendido:** al crear la cuenta, el tutor recibe un correo y debe tocar el enlace antes de entrar. Es más seguro, pero el correo gratuito de Supabase tiene un límite bajo de envíos por hora.
    - **Apagado:** el tutor entra apenas crea su cuenta. Es lo más simple para empezar.
@@ -52,6 +52,7 @@ En Netlify → **Domain management** → **Add a domain** → `tuskyetologia.com
 | `supabase/contenido.sql` | Textos editables de la portada y fotos públicas |
 | `supabase/v3-adopcion.sql` | Ficha de adopción y página pública de perros en adopción |
 | `supabase/v2-seguimiento.sql` | Tarjetas, retos, seguimiento, escalera de beneficios y pausa por inactividad |
+| `supabase/v4-alimentacion.sql` | Alimentación de cada perro (peso, comidas, tipo de alimento y observaciones); solo la edita Nancy |
 | `supabase/hacerme-admin.sql` | Convierte tu cuenta en administradora |
 
 ## Seguridad
